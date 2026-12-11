@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 — 2026-12-11
+
+### Added
+- Bangla speech understanding: Bangla-English Whisper model (`models/whisper/bn`) used automatically; tested "আমার নাম সাকিব আজকে আমি একটা নতুন video edit…" recognised correctly, ~4 s per sentence on the CPU (all cores).
+
+### Fixed
+- Voice mode said "Microphone permission was blocked" in the desktop app: WebView2 blocked the mic because nothing answered its permission request. The desktop window now allows the microphone for SX AI's own page only.
+- AI Chat page was taller than the window on enlarged interfaces and pushed the whole app up (sidebar cut off, message box hidden). Heights now use the real window height; the chat only scrolls its own message list.
+
 ## 0.5.0 — 2026-12-11
 
 ### Added

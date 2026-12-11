@@ -75,7 +75,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Interface size: automatic on big monitors, or the size chosen in Settings → Appearance.
   const uiScaleSetting = settings?.ui_scale ?? 0;
   useEffect(() => {
-    const apply = () => { document.documentElement.style.zoom = String(computeUiScale(uiScaleSetting)); };
+    const apply = () => {
+      const z = computeUiScale(uiScaleSetting);
+      const root = document.documentElement;
+      root.style.zoom = String(z);
+      // Window height in zoomed CSS px, so layouts fill the window exactly at any interface size.
+      root.style.setProperty("--vh100", `${window.innerHeight / z}px`);
+    };
     apply();
     window.addEventListener("resize", apply);
     return () => window.removeEventListener("resize", apply);

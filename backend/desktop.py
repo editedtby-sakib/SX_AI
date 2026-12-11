@@ -146,6 +146,44 @@ def main() -> None:
 
     window.events.shown += on_shown
 
+    # WebView2 silently blocks the microphone unless the app answers its permission request.
+    # Allow the microphone (only) for SX AI's own page, so voice mode works. Nothing else is granted.
+    mic_hook: dict = {}
+
+    def allow_microphone() -> None:
+        if mic_hook:
+            return
+        try:
+            from System import Action  # pythonnet (comes with pywebview on Windows)
+            from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind, CoreWebView2PermissionState
+
+            form = window.native
+
+            def on_permission(_sender, args) -> None:
+                own_page = str(args.Uri).startswith(url)
+                if args.PermissionKind == CoreWebView2PermissionKind.Microphone and own_page:
+                    args.State = CoreWebView2PermissionState.Allow
+                    log.info("Microphone allowed for the SX AI page")
+
+            def attach() -> None:
+                core = form.browser.webview.CoreWebView2
+                core.PermissionRequested += on_permission
+                # Also overrides an earlier saved "block" for this page (WebView2 does not ask again).
+                try:
+                    core.Profile.SetPermissionStateAsync(
+                        CoreWebView2PermissionKind.Microphone, url, CoreWebView2PermissionState.Allow)
+                except Exception as exc:  # older WebView2 runtimes
+                    log.info("Saved microphone permission not updated: %s", exc)
+                log.info("Microphone permission hook attached")
+
+            mic_hook["handler"] = on_permission  # keep a reference so it is not garbage-collected
+            form.Invoke(Action(attach))  # WebView2 must be touched on its UI thread
+        except Exception as exc:
+            mic_hook.clear()
+            log.warning("Microphone permission hook failed: %s", exc)
+
+    window.events.loaded += allow_microphone
+
     # Persistent WebView2 profile inside data/ so the microphone permission and storage are remembered.
     webview.start(private_mode=False, storage_path=str(settings.data_dir / "webview"))
 

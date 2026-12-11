@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
 import threading
 import time
@@ -78,7 +79,7 @@ def _load_stt():
         model.transcribe(np.zeros(STT_RATE // 2, np.float32))  # fails here if cuBLAS is missing
         _stt_device = "gpu"
     except Exception:
-        model = WhisperModel(str(d), device="cpu", compute_type="int8")
+        model = WhisperModel(str(d), device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4)
         _stt_device = "cpu"
     _stt, _stt_name = model, d.name
     log.info("speech-to-text model %s loaded on %s", d.name, _stt_device)
@@ -104,7 +105,10 @@ def transcribe(audio: np.ndarray, language: str | None = None) -> dict:
     t = time.perf_counter()
     with _lock:
         model = _load_stt()
-        kwargs: dict = {"beam_size": 5, "vad_filter": True}
+        kwargs: dict = {"beam_size": 2, "vad_filter": True}
+        if _stt_name == "bn":
+            # The Bangla-English model's own vocabulary: the default suppress list would ban spaces.
+            kwargs["suppress_tokens"] = []
         if language in ("bn", "en"):
             kwargs["language"] = language
         segments, info = model.transcribe(audio, **kwargs)

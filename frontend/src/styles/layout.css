@@ -1,8 +1,9 @@
 /* ---------- App shell ---------- */
 .app {
+  /* --vh100 = the real window height, correct even when the UI is enlarged (zoom) */
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-  height: 100vh;
+  height: var(--vh100, 100vh);
   transition: grid-template-columns var(--t-med) var(--ease);
 }
 

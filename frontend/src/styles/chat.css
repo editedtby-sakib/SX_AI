@@ -2,7 +2,7 @@
 .chat-page {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 120px);
+  height: calc(var(--vh100, 100vh) - 120px);
   min-height: 520px;
 }
 

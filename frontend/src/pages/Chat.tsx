@@ -56,7 +56,11 @@ export function ChatPage() {
   }, []);
   useEffect(() => { void loadList(); }, [loadList]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
+  // Scroll only the message list (scrollIntoView would also shift the whole window).
+  useEffect(() => {
+    const list = endRef.current?.parentElement;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages]);
 
   const openConversation = async (id: number) => {
     if (busy) return;
