@@ -87,6 +87,8 @@ export interface ChatMessage {
   actions?: AgentAction[];
 }
 
+export interface Automation { id: number; name: string; action: string; arg: string; at_time: string; days: "daily" | "weekdays" | "weekends" | "once"; on_date: string | null; enabled: number | boolean; last_run: string | null; created_at: string }
+export interface AutomationRun { id: number; automation_id: number | null; name: string; ts: string; result: string; details: string }
 export interface MemoryItem { id: number; category: string; title: string; content: string; source: string; created_at: string; updated_at: string }
 export type CardStatus = "todo" | "doing" | "done";
 export interface ProjectCard { id: number; project_id: number; title: string; status: CardStatus; due_date: string | null }
@@ -123,6 +125,7 @@ export type ChatEvent =
   | { type: "action"; kind: "memory.add"; title: string; category: string }
   | { type: "action"; kind: "project.add"; title: string; project_id: number }
   | { type: "action"; kind: "navigate"; page: string }
+  | { type: "action"; kind: "reminder.add"; title: string; time: string; date: string }
   | { type: "done"; message_id: number | null; stats: { tokens?: number; tokens_per_second?: number | null; total_seconds?: number } }
   | { type: "error"; message: string };
 
@@ -334,10 +337,19 @@ export const api = {
   deleteCard: (id: number) => request<Project>(`/api/projects/cards/${id}`, { method: "DELETE" }),
   searchFiles: (q: string) => request<{ results: FoundFile[] }>(`/api/files/search?q=${encodeURIComponent(q)}`),
   readFile: (id: string) => request<FileText>(`/api/files/read/${encodeURIComponent(id)}`),
+  automations: () => request<{ automations: Automation[]; runs: AutomationRun[]; actions: string[] }>("/api/automation"),
+  addAutomation: (a: Omit<Automation, "id" | "last_run" | "created_at" | "enabled"> & { enabled?: boolean }) =>
+    request<Automation>("/api/automation", { method: "POST", body: JSON.stringify(a) }),
+  updateAutomation: (id: number, a: Partial<{ enabled: boolean; name: string; at_time: string; arg: string }>) =>
+    request<Automation>(`/api/automation/${id}`, { method: "PATCH", body: JSON.stringify(a) }),
+  deleteAutomation: (id: number) => request<void>(`/api/automation/${id}`, { method: "DELETE" }),
+  runAutomation: (id: number) => request<AgentAction>(`/api/automation/${id}/run`, { method: "POST" }),
+  automationEvents: (after: number) => request<{ events: { id: number; kind: string; title: string; message: string }[]; last: number }>(`/api/automation/events?after=${after}`),
+  warmVoice: () => request<{ model: string }>("/api/chat/warm", { method: "POST", body: JSON.stringify({ voice: true }) }),
   agentStatus: () => request<AgentStatus>("/api/agent/status"),
   agentDecide: (id: string, approve: boolean) => request<AgentAction>(`/api/agent/pending/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ approve }) }),
   agentOpenFile: (id: string) => request<AgentAction>("/api/agent/open-file", { method: "POST", body: JSON.stringify({ id }) }),
-  agentDo: (tool: "open_app" | "open_folder", arg: string) => request<AgentAction>("/api/agent/do", { method: "POST", body: JSON.stringify({ tool, arg }) }),
+  agentDo: (tool: "open_app" | "open_folder" | "open_website", arg: string) => request<AgentAction>("/api/agent/do", { method: "POST", body: JSON.stringify({ tool, arg }) }),
   agentStop: () => request<AgentStatus>("/api/agent/stop", { method: "POST" }),
   agentResume: () => request<AgentStatus>("/api/agent/resume", { method: "POST" }),
   agentMode: (mode: AgentStatus["mode"]) => request<AgentStatus>("/api/agent/mode", { method: "PUT", body: JSON.stringify({ mode }) }),
@@ -352,6 +364,7 @@ export function actionNote(ev: ChatEvent): string | null {
   if (ev.kind === "task.add") return `✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`;
   if (ev.kind === "memory.add") return `✓ Remembered: ${ev.title}`;
   if (ev.kind === "project.add") return `✓ Project: ${ev.title}`;
+  if (ev.kind === "reminder.add") return `⏰ Reminder set: ${ev.time} — ${ev.title}`;
   return null;
 }
 
@@ -373,6 +386,15 @@ export function streamStudio(
   signal?: AbortSignal,
 ): Promise<void> {
   return streamNdjson("/api/studio/run", body, onEvent, signal);
+}
+
+export type ResearchEvent = { type: "status"; text: string } | { type: "token"; text: string }
+  | { type: "sources"; sources: { n: number; url: string; title: string; snippet: string }[] }
+  | { type: "error"; message: string } | { type: "done" };
+
+/** Web research: search, read the top pages, answer with numbered sources (local AI). */
+export function streamResearch(question: string, onEvent: (e: ResearchEvent) => void, signal?: AbortSignal): Promise<void> {
+  return streamNdjson("/api/research", { question }, onEvent, signal);
 }
 
 async function streamNdjson<E>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal): Promise<void> {

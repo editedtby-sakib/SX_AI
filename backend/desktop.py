@@ -194,6 +194,12 @@ def main() -> None:
         thread = threading.Thread(target=server.run, name="sx-ai-server", daemon=True)
         thread.start()
         start_https_for_phone(app, settings)  # the iPhone needs HTTPS for its microphone
+        from app.voice import engine as voice_engine
+
+        threading.Thread(target=voice_engine.warm_up, name="sx-ai-voice-warmup", daemon=True).start()
+        from app.automation.routes import start_scheduler
+
+        start_scheduler(app.state.db)  # reminders and scheduled actions
         for _ in range(80):
             if is_running(url):
                 break

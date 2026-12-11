@@ -50,8 +50,8 @@ class Do(BaseModel):
 @router.post("/do")
 def do(request: Request, body: Do) -> dict:
     """A button you pressed (Computer Control page): open an app or a folder. Same checks as for the AI."""
-    if body.tool not in ("open_app", "open_folder"):
-        raise HTTPException(422, "Only apps and folders can be opened from here.")
+    if body.tool not in ("open_app", "open_folder", "open_website"):
+        raise HTTPException(422, "Only apps, folders and websites can be opened from here.")
     return pc_control.request(request.app.state.db, body.tool, body.arg[:200], actor="user")
 
 

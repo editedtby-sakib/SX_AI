@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.agents import routes as agent_routes
-from app.ai import studio
+from app.ai import research, studio
+from app.automation import routes as automation_routes
 from app.files import routes as files_routes
 from app.memory import routes as memory_routes
 from app.projects import routes as projects_routes
@@ -71,7 +72,8 @@ def create_app(config: Settings | None = None) -> FastAPI:
     app.include_router(chat.router)
     app.include_router(phone.router)
     app.include_router(agent_routes.router)
-    for r in (studio.router, files_routes.router, memory_routes.router, projects_routes.router):
+    for r in (studio.router, files_routes.router, memory_routes.router, projects_routes.router, automation_routes.router,
+              research.router):
         app.include_router(r)
     app.include_router(voice.router)
 

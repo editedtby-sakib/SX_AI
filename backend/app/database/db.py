@@ -99,6 +99,29 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_cards_project ON project_cards(project_id);
     """,
+    # 4 — Automation: schedules and their run history
+    """
+    CREATE TABLE automations (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT NOT NULL,
+        action      TEXT NOT NULL,
+        arg         TEXT NOT NULL DEFAULT '',
+        at_time     TEXT NOT NULL,
+        days        TEXT NOT NULL DEFAULT 'daily' CHECK (days IN ('daily','weekdays','weekends','once')),
+        on_date     TEXT,
+        enabled     INTEGER NOT NULL DEFAULT 1,
+        last_run    TEXT,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE automation_runs (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        automation_id  INTEGER REFERENCES automations(id) ON DELETE SET NULL,
+        name           TEXT NOT NULL,
+        ts             TEXT NOT NULL DEFAULT (datetime('now')),
+        result         TEXT NOT NULL,
+        details        TEXT NOT NULL DEFAULT ''
+    );
+    """,
 ]
 
 

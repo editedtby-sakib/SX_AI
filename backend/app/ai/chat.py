@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.ai.actions import ACTION_HELP, TagFilter, live_context, run_actions, strip_tags
+from app.ai.actions import ACTION_HELP, TagFilter, fallback_actions, live_context, run_actions, strip_tags
 from app.memory.routes import memory_context
 from app.agents import pc_control
 from app.ai.ollama_client import ollama_status
@@ -42,8 +42,8 @@ def system_prompt(owner: str, character: str) -> str:
         "If the user writes Bengali in English letters (Banglish, e.g. 'ki koro', 'ami bhalo achi'), that is "
         "Bengali: reply in Bengali script (বাংলা অক্ষরে), never in romanized Banglish, so the reply can be read "
         "aloud. Be concise, clear and friendly. "
-        "You cannot browse the web or read web pages yet; if asked, say honestly that this is coming in a later "
-        "SX AI update."
+        "You cannot read web pages inside this chat: for questions that need the internet, offer the Research page "
+        "(it searches the web and answers with sources) or a Google search."
     )
 
 
@@ -69,19 +69,42 @@ def _db(request: Request):
     return request.app.state.db
 
 
-async def _pick_model(request: Request, wanted: str | None) -> str:
+VOICE_MODELS = ("gemma4:e4b", "gemma4:e2b")  # small and fast: a spoken answer starts in about half a second
+
+
+async def _pick_model(request: Request, wanted: str | None, voice: bool = False) -> str:
     status = await ollama_status(request.app.state.config.ollama_url)
     if not status["running"]:
         raise HTTPException(503, "Local AI (Ollama) is not running. Start Ollama from the Start menu.")
     names = [m["name"] for m in status["models"]]
     if not names:
         raise HTTPException(503, "No local AI model is installed in Ollama.")
+    if voice:
+        for fast in VOICE_MODELS:
+            if fast in names:
+                return fast
     for candidate in (wanted, request.app.state.settings_store.get_all()["preferred_model"]):
         if candidate and candidate in names:
             return candidate
     fitting = sorted((m for m in status["models"] if (m["size_bytes"] or 0) < 11 * 1024**3),
                      key=lambda m: m["size_bytes"] or 0, reverse=True)
     return fitting[0]["name"] if fitting else names[0]
+
+
+class Warm(BaseModel):
+    voice: bool = True
+
+
+@router.post("/warm")
+async def warm(request: Request, body: Warm) -> dict:
+    """Loads the model voice mode will use, while the user is still starting to talk."""
+    model = await _pick_model(request, None, voice=body.voice)
+    try:
+        async with httpx.AsyncClient(base_url=request.app.state.config.ollama_url, timeout=120) as client:
+            await client.post("/api/generate", json={"model": model, "prompt": "", "keep_alive": "15m"})
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, f"Could not load {model}: {exc}") from exc
+    return {"model": model}
 
 
 @router.get("/conversations")
@@ -147,7 +170,7 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
     db = _db(request)
     config = request.app.state.config
     prefs = request.app.state.settings_store.get_all()
-    model = await _pick_model(request, body.model)
+    model = await _pick_model(request, body.model, voice=body.voice)
     text = body.message.strip()
 
     with db.connect() as conn:
@@ -168,8 +191,12 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
     messages = [{"role": "system",
                  "content": system_prompt(prefs["display_name"] or "the user", prefs["selected_character"])
                    + (VOICE_STYLE if body.voice else "") + ACTION_HELP
-                   + (pc_control.ACTION_HELP if pc_control.mode(db) != "off" else "") + live_context(db) + memory_context(db)}]
+                   + (pc_control.ACTION_HELP if pc_control.mode(db) != "off" else "")}]
     messages += [{"role": r["role"], "content": r["content"]} for r in reversed(history)]
+    # Live facts go with the newest message only. The start of the prompt then stays the same from turn to turn,
+    # so Ollama reuses what it already read and the first word of the answer comes much sooner.
+    messages[-1] = {"role": "user", "content": messages[-1]["content"] + "\n\n---\n(Context for you, not written by "
+                    "the user:" + live_context(db) + memory_context(db) + ")"}
 
     async def stream() -> AsyncIterator[bytes]:
         def event(obj: dict) -> bytes:
@@ -216,11 +243,31 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
         if rest:
             yield event({"type": "token", "text": rest})
         raw = "".join(parts)
-        for action in run_actions(db, raw):
+        done_actions = run_actions(db, raw)
+        done_actions += fallback_actions(db, text, raw, done_actions)  # promised but not tagged
+        for action in done_actions:
             yield event({"type": "action", **action})
-        for action in await asyncio.to_thread(pc_control.run_tags, db, raw):  # file search may take seconds
+        problems = []
+        did = await asyncio.to_thread(pc_control.run_tags, db, raw)  # file search may take seconds
+        if not did and pc_control.mode(db) != "off":
+            app_name = await asyncio.to_thread(pc_control.guess_app, text, raw)  # the AI forgot its tag
+            if app_name:
+                did = [pc_control.request(db, "open_app", app_name)]
+        for action in did:
             yield event({"type": "action", **action})
+            if action.get("status") in ("blocked", "failed"):
+                problems.append(action)
         reply = pc_control.strip_tags(strip_tags(raw))
+        if problems:  # never leave "I'm opening it" standing when it did not happen: say why, aloud too
+            bn = any("\u0980" <= ch <= "\u09ff" for ch in raw + text)
+            why = problems[0].get("detail") or ""
+            if "Emergency Stop" in why:
+                note = ("পারিনি, কারণ Emergency Stop চালু আছে। উপরের সবুজ Resume বোতাম চাপলে আবার কাজ করবে।" if bn
+                        else "I couldn't: Emergency Stop is on. Press the green Resume button at the top.")
+            else:
+                note = f"পারিনি: {why}" if bn else f"I couldn't do that: {why}"
+            reply = f"{reply}\n\n{note}".strip()
+            yield event({"type": "token", "text": f"\n\n{note}"})
         message_id = None
         if reply:
             with db.connect() as conn:

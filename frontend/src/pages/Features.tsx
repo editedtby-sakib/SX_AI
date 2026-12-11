@@ -4,7 +4,7 @@ import {
   ArrowLeft, ArrowRight, BookOpen, Clapperboard, Copy, Download, FileText, FolderOpen, Lightbulb, Pencil, Plus,
   Search, Sparkles, Square, Trash2, Upload,
 } from "lucide-react";
-import { api, streamStudio } from "../services/api";
+import { api, streamResearch, streamStudio } from "../services/api";
 import type { AgentAction, CardStatus, FileText as FileDoc, FoundFile, MemoryItem, Project } from "../services/api";
 import { useApp } from "../state/AppContext";
 import { Markdown } from "../components/chat/Markdown";
@@ -451,3 +451,153 @@ export function ToolsPage() {
   );
 }
 
+
+/* ================= Automation ================= */
+
+const AUTO_ACTIONS: { id: string; label: string; arg?: string }[] = [
+  { id: "remind", label: "Remind me (notification + voice)", arg: "What to remind" },
+  { id: "open_app", label: "Open an app", arg: "App name, e.g. Premiere Pro" },
+  { id: "open_folder", label: "Open a folder", arg: "Downloads, Videos or a folder path" },
+  { id: "open_website", label: "Open a website", arg: "https://…" },
+  { id: "youtube_search", label: "Search YouTube", arg: "What to search" },
+  { id: "web_search", label: "Search Google", arg: "What to search" },
+  { id: "media_play_pause", label: "Play / pause music" },
+  { id: "volume_down", label: "Turn volume down" },
+  { id: "mute", label: "Mute / unmute" },
+  { id: "screenshot", label: "Take a screenshot" },
+  { id: "show_desktop", label: "Show the desktop" },
+];
+const DAYS = [{ id: "daily", label: "Every day" }, { id: "weekdays", label: "Mon–Fri" }, { id: "weekends", label: "Sat–Sun" }, { id: "once", label: "Once" }] as const;
+
+export function AutomationPage() {
+  const { toast } = useApp();
+  const [data, setData] = useState<{ automations: import("../services/api").Automation[]; runs: import("../services/api").AutomationRun[] } | null>(null);
+  const [f, setF] = useState({ name: "", action: "remind", arg: "", at_time: "09:00", days: "daily" as (typeof DAYS)[number]["id"], on_date: "" });
+  const load = useCallback(() => { api.automations().then(setData).catch(() => undefined); }, []);
+  useEffect(() => { load(); const t = setInterval(load, 20_000); return () => clearInterval(t); }, [load]);
+  const def = AUTO_ACTIONS.find((a) => a.id === f.action)!;
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    const name = f.name.trim() || (f.action === "remind" ? f.arg.trim() : `${def.label}${f.arg ? `: ${f.arg}` : ""}`);
+    if (!name) { toast("Give it a name or text."); return; }
+    try {
+      await api.addAutomation({ name, action: f.action, arg: f.arg, at_time: f.at_time, days: f.days, on_date: f.days === "once" ? (f.on_date || null) : null });
+      setF({ ...f, name: "", arg: "" }); load(); toast("Automation saved");
+    } catch (x) { toast((x as Error).message, "error"); }
+  };
+  const label = (a: string) => AUTO_ACTIONS.find((x) => x.id === a)?.label ?? a;
+  return (
+    <div>
+      <PageHead id="automation"><span className="chip chip--ok" style={{ height: 28 }}>{data?.automations.filter((a) => a.enabled).length ?? 0} on</span></PageHead>
+      <p className="muted page-lead">Say <b>“বিকাল ৫টায় মনে করিয়ে দিও ভিডিও রেন্ডার চেক করতে”</b> in chat or by voice, or set one here.
+        Tasks with a time remind you too. Runs while SX AI is open; Emergency Stop also stops scheduled PC actions.</p>
+      <form className="card auto-form" onSubmit={add}>
+        <select className="select" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value, arg: "" })}>
+          {AUTO_ACTIONS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+        </select>
+        {def.arg && <input className="input" placeholder={def.arg} value={f.arg} maxLength={300} onChange={(e) => setF({ ...f, arg: e.target.value })} />}
+        <input className="input" type="time" value={f.at_time} onChange={(e) => setF({ ...f, at_time: e.target.value })} />
+        <select className="select" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value as typeof f.days })}>
+          {DAYS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+        </select>
+        {f.days === "once" && <input className="input" type="date" value={f.on_date} onChange={(e) => setF({ ...f, on_date: e.target.value })} />}
+        <input className="input" placeholder="Name (optional)" value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <button className="btn btn--primary"><Plus size={16} /> Add</button>
+      </form>
+      <div className="grid-2">
+        <section className="card">
+          <div className="card-head"><h2 className="card-title">Scheduled</h2></div>
+          {!data?.automations.length ? <p className="muted">Nothing scheduled yet.</p> : (
+            <ul className="auto-list">
+              {data.automations.map((a) => (
+                <li key={a.id} className={a.enabled ? "" : "off"}>
+                  <time>{a.at_time}</time>
+                  <span><b>{a.name}</b><small>{label(a.action)}{a.arg && a.action !== "remind" ? `: ${a.arg}` : ""} · {DAYS.find((d) => d.id === a.days)?.label}{a.on_date ? ` ${a.on_date}` : ""}</small></span>
+                  <button className="btn btn--ghost btn--sm" onClick={() => void api.updateAutomation(a.id, { enabled: !a.enabled }).then(load)}>{a.enabled ? "On" : "Off"}</button>
+                  <button className="btn btn--ghost btn--sm" onClick={() => void api.runAutomation(a.id).then((r) => { toast(r.label || "Done"); load(); })}>Run now</button>
+                  <button className="icon-btn" aria-label="Delete" onClick={() => { if (confirm(`Delete “${a.name}”?`)) void api.deleteAutomation(a.id).then(load); }}><Trash2 size={15} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="card">
+          <div className="card-head"><h2 className="card-title">History</h2></div>
+          {!data?.runs.length ? <p className="muted">Nothing has run yet.</p> : (
+            <ul className="pc-agent-log">
+              {data.runs.map((r) => (
+                <li key={r.id} className={`r-${r.result}`}>
+                  <time>{new Date(`${r.ts.replace(" ", "T")}Z`).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+                  <span>{r.name}</span><small>{r.result}{r.details && r.details !== r.name ? ` — ${r.details}` : ""}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/* ================= Research ================= */
+
+export function ResearchPage() {
+  const { toast } = useApp();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const [out, setOut] = useState("");
+  const [sources, setSources] = useState<{ n: number; url: string; title: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const ctrl = useRef<AbortController | null>(null);
+  const ask = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) { ctrl.current?.abort(); return; }
+    if (q.trim().length < 2) return;
+    setBusy(true); setOut(""); setSources([]); setStatus("Starting…");
+    const c = new AbortController(); ctrl.current = c;
+    let full = "";
+    try {
+      await streamResearch(q.trim(), (ev) => {
+        if (ev.type === "status") setStatus(ev.text);
+        else if (ev.type === "sources") setSources(ev.sources);
+        else if (ev.type === "token") { full += ev.text; setOut(full); setStatus(""); }
+        else if (ev.type === "error") setStatus(`⚠ ${ev.message}`);
+      }, c.signal);
+    } catch (x) { if ((x as Error).name !== "AbortError") setStatus(`⚠ ${(x as Error).message}`); }
+    setBusy(false);
+  };
+  const save = async () => {
+    await api.addMemory({ category: "resources", title: q.trim().slice(0, 200), content: `${out}\n\nSources:\n${sources.map((s) => `[${s.n}] ${s.title} — ${s.url}`).join("\n")}` });
+    toast("Saved to Memory (Resources) — readable offline");
+  };
+  return (
+    <div>
+      <PageHead id="research" />
+      <form className="card row-btns" onSubmit={ask}>
+        <input className="input" placeholder="Ask anything, e.g. “2026 সালে YouTube Shorts-এর সেরা দৈর্ঘ্য কত?”" value={q} maxLength={400} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn btn--primary">{busy ? <><Square size={15} /> Stop</> : <><Search size={16} /> Research</>}</button>
+      </form>
+      <p className="muted page-lead" style={{ marginTop: 8 }}>Only your question goes to the web (DuckDuckGo and the pages it finds). The answer is written by
+        your local AI from those pages, with numbered sources. Pages on your home network are never opened.</p>
+      {status && <p className="muted">{status}</p>}
+      {(out || sources.length > 0) && (
+        <div className="grid-2 research-grid">
+          <section className="card aitool-out" style={{ borderTop: 0 }}>{out ? <Markdown text={out} /> : <div className="msg-typing"><i /><i /><i /></div>}
+            {out && !busy && <div className="row-btns" style={{ marginTop: 12 }}>
+              <button className="btn btn--ghost" onClick={() => void navigator.clipboard.writeText(out).then(() => toast("Copied"))}><Copy size={15} /> Copy</button>
+              <button className="btn btn--ghost" onClick={() => void save()}><BookOpen size={15} /> Save to Memory</button></div>}
+          </section>
+          <section className="card">
+            <div className="card-head"><h2 className="card-title">Sources</h2></div>
+            <ol className="research-src">
+              {sources.map((s) => (
+                <li key={s.n}><button onClick={() => void api.agentDo("open_website", s.url).catch(() => toast("Couldn't open it", "error"))}>
+                  <b>[{s.n}] {s.title}</b><small>{new URL(s.url).hostname}</small></button></li>
+              ))}
+            </ol>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

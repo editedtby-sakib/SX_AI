@@ -252,3 +252,14 @@ def speak_bn(text: str, speed: float = 1.0) -> bytes:
         w.setframerate(rate)
         w.writeframes(pcm.tobytes())
     return buf.getvalue()
+
+
+def warm_up() -> None:
+    """Loads the speech models when SX AI starts, so the first thing you say is not 5 seconds late."""
+    try:
+        with _lock:
+            if stt_model_dir() is not None:
+                _load_stt()
+            _load_tts_bn()
+    except Exception as exc:  # a missing model only means voice is not set up yet
+        log.info("Voice warm-up skipped: %s", exc)

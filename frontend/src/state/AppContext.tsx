@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { api, speakBangla } from "../services/api";
+import { api, speakBangla, ON_PHONE } from "../services/api";
 import type { AiStatus, Health, UserSettings } from "../services/api";
 import { usePolling } from "../hooks/usePolling";
 import { computeUiScale } from "../services/desktop";
@@ -224,6 +224,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.settings().then(setSettings).catch(() => toast("Could not load settings from the backend.", "error"));
   }, [toast]);
+
+  // Reminders, scheduled actions and tasks whose time has come (Automation page). Spoken on the PC.
+  useEffect(() => {
+    let last = -1;
+    const poll = async () => {
+      try {
+        const r = await api.automationEvents(Math.max(last, 0));
+        if (last >= 0) {
+          for (const e of r.events) {
+            toast(`⏰ ${e.title}${e.message && e.message !== e.title ? ` — ${e.message}` : ""}`, "info");
+            notify(`⏰ ${e.title}: ${e.message}`, "info");
+            if (e.kind !== "automation" && !ON_PHONE) speak(e.message);
+          }
+        }
+        last = r.last;
+      } catch { /* PC not reachable */ }
+    };
+    void poll();
+    const t = setInterval(poll, 15_000);
+    return () => clearInterval(t);
+  }, [toast, notify, speak]);
 
   const updateSettings = useCallback(
     async (changes: Partial<UserSettings>) => {

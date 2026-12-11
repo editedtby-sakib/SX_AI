@@ -307,6 +307,7 @@ def test_pc_control_agent_safety(client, monkeypatch):
     monkeypatch.setattr(pc, "_launch", lambda t: launched.append(str(t)))
     db = client.app.state.db
     # Invented commands, programs and plain http are refused and never launched.
+    monkeypatch.setattr(pc, "search_files", lambda q, **k: [])
     for tag in ("[[DO: run_command | format c:]]", "[[DO: open_website | http://evil.example]]",
                 "[[DO: open_file | C:\\Windows\\System32\\cmd.exe]]", "[[DO: open_folder | C:\\Windows]]"):
         card = pc.run_tags(db, tag)[0]
@@ -314,15 +315,24 @@ def test_pc_control_agent_safety(client, monkeypatch):
     assert launched == []
     # A known folder opens at once.
     assert pc.run_tags(db, "[[DO: open_folder | Desktop]]")[0]["status"] == "done"
-    # A website waits for Approve; Deny means it never opens.
-    card = pc.run_tags(db, "[[DO: open_website | https://example.com]]")[0]
-    assert card["status"] == "pending" and len(launched) == 1
-    assert client.post(f"/api/agent/pending/{card['id']}", json={"approve": False}).json()["status"] == "denied"
-    card = pc.run_tags(db, "[[DO: open_website | https://example.com]]")[0]
-    assert client.post(f"/api/agent/pending/{card['id']}", json={"approve": True}).json()["status"] == "done"
+    # Websites and searches open at once (https only).
+    assert pc.run_tags(db, "[[DO: open_website | https://example.com]]")[0]["status"] == "done"
     assert launched[-1] == "https://example.com"
+    pc.run_tags(db, "[[DO: youtube_search | premiere pro color grading]]")
+    assert launched[-1] == "https://www.youtube.com/results?search_query=premiere+pro+color+grading"
+    # Closing an app waits for Approve; Deny means nothing happens. Windows' own programs are never closed.
+    closed = []
+    monkeypatch.setattr(pc, "_find_window_app", lambda name: (4242, "Notepad"))
+    monkeypatch.setattr(pc.subprocess, "run", lambda *a, **k: closed.append(a[0]))
+    card = pc.run_tags(db, "[[DO: close_app | Notepad]]")[0]
+    assert card["status"] == "pending" and closed == []
+    assert client.post(f"/api/agent/pending/{card['id']}", json={"approve": False}).json()["status"] == "denied"
+    card = pc.run_tags(db, "[[DO: close_app | Notepad]]")[0]
+    assert client.post(f"/api/agent/pending/{card['id']}", json={"approve": True}).json()["status"] == "done"
+    assert "4242" in closed[-1][-1]
+    assert pc.run_tags(db, "[[DO: lock_pc]]")[0]["status"] == "pending"  # never locks without Approve
     # Emergency Stop: waiting actions are dropped and nothing runs until Resume.
-    waiting = pc.run_tags(db, "[[DO: open_website | https://example.org]]")[0]
+    waiting = pc.run_tags(db, "[[DO: close_app | Notepad]]")[0]
     assert client.post("/api/agent/stop").json()["stopped"] is True
     assert pc.run_tags(db, "[[DO: open_folder | Desktop]]")[0]["status"] == "blocked"
     assert client.post(f"/api/agent/pending/{waiting['id']}", json={"approve": True}).json()["status"] == "failed"
@@ -373,4 +383,80 @@ def test_memory_projects_files_and_chat_actions(client, tmp_path):
     assert strip_tags(reply) == "ঠিক আছে।"
     assert any(i["content"] == "আমার প্রিয় রং নীল" for i in client.get("/api/memory").json()["items"])
     # A pressed button may open apps/folders only
-    assert client.post("/api/agent/do", json={"tool": "open_website", "arg": "https://x.com"}).status_code == 422
+    assert client.post("/api/agent/do", json={"tool": "close_app", "arg": "Notepad"}).status_code == 422
+    assert client.post("/api/agent/do", json={"tool": "lock_pc", "arg": ""}).status_code == 422
+
+
+def test_guess_app_backup(monkeypatch):
+    """If the AI says it is opening an app but forgot the tag, SX AI finds the app — only from Windows' list."""
+    from app.agents import pc_control as pc
+
+    monkeypatch.setattr(pc, "_start_menu_apps", lambda: {"Adobe Premiere Pro 2026": "x", "Notepad": "y", "WhatsApp": "z"})
+    said = "আমি আপনার জন্য Premiere Pro খুলছি।"
+    assert pc.guess_app("outen premiar পরও।", said) == "Adobe Premiere Pro 2026"
+    assert pc.guess_app("open notpad", "Opening Notepad.") == "Notepad"
+    assert pc.guess_app("কেমন আছো", said) is None  # no request to open
+    assert pc.guess_app("how to open premiere", "Use the Start menu.") is None  # the reply did not say it opens
+    assert pc.guess_app("open format c drive", said) is None  # nothing in the app list
+
+
+def test_automation_schedules_and_reminders(client, monkeypatch):
+    from datetime import datetime
+
+    from app.agents import pc_control as pc
+    from app.ai.actions import run_actions
+    from app.automation import routes as auto
+
+    launched = []
+    monkeypatch.setattr(pc, "_launch", lambda t: launched.append(str(t)))
+    db = client.app.state.db
+    a = client.post("/api/automation", json={"name": "Drink water", "action": "remind", "arg": "পানি খাও", "at_time": "09:30"}).json()
+    b = client.post("/api/automation", json={"name": "Open Downloads", "action": "open_folder", "arg": "Downloads",
+                                              "at_time": "09:30", "days": "weekdays"}).json()
+    assert client.post("/api/automation", json={"name": "x", "action": "close_app", "arg": "Notepad", "at_time": "09:30"}).status_code == 422
+    assert client.post("/api/automation", json={"name": "x", "action": "remind", "at_time": "25:00"}).status_code == 422
+    last = client.get("/api/automation/events").json()["last"]
+    monday = datetime(2026, 12, 14, 9, 30)
+    assert auto.tick(db, monday) == 2
+    assert auto.tick(db, monday) == 0  # never twice in the same minute
+    assert any(e["message"] == "পানি খাও" for e in client.get(f"/api/automation/events?after={last}").json()["events"])
+    assert launched and launched[-1].endswith("Downloads")
+    assert auto.tick(db, datetime(2026, 12, 19, 9, 30)) == 1  # Saturday: only the daily reminder
+    # Emergency Stop also stops scheduled PC actions
+    client.post("/api/agent/stop")
+    n = len(launched)
+    client.post(f"/api/automation/{b['id']}/run")
+    assert len(launched) == n
+    client.post("/api/agent/resume")
+    runs = client.get("/api/automation").json()["runs"]
+    assert runs[0]["result"] == "blocked"
+    # Chat: "remind me at …" creates a one-time reminder
+    acts = run_actions(db, "ঠিক আছে।\n[[REMIND: 17:00 | ভিডিও রেন্ডার চেক করো]]")
+    assert acts[0]["kind"] == "reminder.add" and acts[0]["time"] == "17:00"
+    for x in client.get("/api/automation").json()["automations"]:
+        assert client.delete(f"/api/automation/{x['id']}").status_code == 204
+    del a
+
+
+def test_research_never_fetches_home_network():
+    from app.ai.research import _clean, _public
+
+    for url in ("http://127.0.0.1:3000/api/settings", "http://192.168.0.1/", "http://localhost/", "file:///C:/x", "ftp://example.com"):
+        assert _public(url) is False, url
+    text = _clean("<script>evil()</script><p>" + "Real content sentence that is long enough to keep. " * 2 + "</p><p>short</p>")
+    assert "evil" not in text and "Real content" in text and "short" not in text
+
+
+def test_fallback_reminder_and_memory(client):
+    """The fast voice model sometimes promises a reminder without the tag: SX AI still sets it from the user's words."""
+    from app.ai.actions import fallback_actions, parse_time
+
+    db = client.app.state.db
+    assert parse_time("বিকাল ৫টায়") == "17:00" and parse_time("৩টা ভিডিও এডিট") is None
+    acts = fallback_actions(db, "বিকাল ৫টায় মনে করিয়ে দিও ভিডিও রেন্ডার চেক করতে", "আমি বিকেল ৫টায় মনে করিয়ে দেব।", [])
+    assert acts[0]["kind"] == "reminder.add" and acts[0]["time"] == "17:00"
+    assert fallback_actions(db, "বিকাল ৫টায় মনে করিয়ে দিও", "ঠিক আছে", []) == []  # reply did not promise
+    acts = fallback_actions(db, "মনে রাখো আমার প্রিয় রং নীল", "ঠিক আছে, আমি মনে রাখব।", [])
+    assert acts[0]["kind"] == "memory.add" and "নীল" in acts[0]["title"]
+    # nothing twice when the tag was there
+    assert fallback_actions(db, "মনে রাখো x y z", "মনে রাখলাম", [{"kind": "memory.add"}]) == []

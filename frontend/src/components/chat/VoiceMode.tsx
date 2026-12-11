@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, X } from "lucide-react";
-import { actionNote, api, ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
+import { actionNote, api, ApiError, ON_PHONE, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
+import { TalkSetup } from "../phone/TalkSetup";
 import type { AgentAction } from "../../services/api";
 import { AgentCards } from "../agent/AgentCards";
 import type { CharacterId, VoiceStatus } from "../../services/api";
@@ -30,7 +31,7 @@ const LABEL: Record<Phase, string> = {
 };
 
 const RATE = 16000;
-const SILENCE_MS = 1300; // this much quiet after speech = you finished (short pauses between sentences are fine)
+const SILENCE_MS = 1000; // this much quiet after speech = you finished (short pauses between sentences are fine)
 const MIN_SPEECH_MS = 350;
 const MAX_SPEECH_MS = 30000;
 const PREROLL_MS = 300;
@@ -105,12 +106,13 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
     if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
   }, []);
 
-  /** Speaks the reply; resolves when finished or interrupted. */
-  const say = useCallback(async (text: string) => {
+  /** Speaks one piece of the reply; resolves when finished or interrupted. A Bangla piece's sound may already
+   *  have been made (`ready`) while the previous sentence was playing. */
+  const say = useCallback(async (text: string, ready?: Promise<Blob | null>) => {
     if (!text.trim() || closedRef.current) return;
     if (hasBangla(text)) {
-      const blob = await speakBangla(text);
-      if (closedRef.current || phaseRef.current !== "speaking") return;
+      const blob = await (ready ?? speakBangla(text));
+      if (!blob || closedRef.current || phaseRef.current !== "speaking") return;
       const url = URL.createObjectURL(blob);
       const a = player ?? new Audio();
       a.src = url;
@@ -150,9 +152,43 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
       let full = "";
       const ctrl = new AbortController();
       abortRef.current = ctrl;
+      // Speak sentence by sentence while the AI is still writing: the first words are heard ~1 s sooner.
+      const parts: { text: string; ready: Promise<Blob | null> }[] = [];
+      let spoken = 0; // characters of `full` already queued
+      let writing = true;
+      let wake: (() => void) | null = null;
+      const queue = (final: boolean) => {
+        for (;;) {
+          const rest = full.slice(spoken);
+          const m = /^[\s\S]*?[।.!?\n](?=\s|$)/.exec(rest);
+          const cut = m && (m[0].trim().length >= 12 || final) ? m[0].length : final ? rest.length : 0;
+          if (!cut) break;
+          const piece = rest.slice(0, cut).trim();
+          spoken += cut;
+          if (piece) parts.push({ text: piece, ready: hasBangla(piece) ? speakBangla(piece).catch(() => null) : Promise.resolve(null) });
+          if (final && spoken >= full.length) break;
+        }
+        wake?.();
+      };
+      const speaker = (async () => {
+        for (let i = 0; ; i++) {
+          while (i >= parts.length) {
+            if (!writing) return;
+            await new Promise<void>((r) => { wake = r; });
+            wake = null;
+          }
+          if (i === 0) {
+            if (closedRef.current || phaseRef.current !== "thinking") return;
+            go("speaking");
+            if (pauseMicWhileSpeaking) { micRef.current?.stop(); micRef.current = null; }
+          }
+          if (closedRef.current || phaseRef.current !== "speaking") { ctrl.abort(); return; }
+          await say(parts[i].text, parts[i].ready);
+        }
+      })();
       await streamChat({ message: said, conversation_id: convRef.current, model, voice: true }, (ev) => {
         if (ev.type === "start") convRef.current = ev.conversation_id;
-        else if (ev.type === "token") { full += ev.text; setReply(full); }
+        else if (ev.type === "token") { full += ev.text; setReply(full); queue(false); }
         else if (ev.type === "action" && ev.kind === "agent") setActs((a) => [...a, ev]);
         else if (ev.type === "action") {
           const note = actionNote(ev);
@@ -161,13 +197,15 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
           app?.bumpData();
         }
         else if (ev.type === "error") throw new ApiError(500, ev.message);
-      }, ctrl.signal);
+      }, ctrl.signal).finally(() => { writing = false; queue(true); });
       abortRef.current = null;
-      if (closedRef.current || phaseRef.current !== "thinking") return;
-      go("speaking");
-      if (pauseMicWhileSpeaking) { micRef.current?.stop(); micRef.current = null; }
-      await say(full);
-      if (closedRef.current || (phaseRef.current as Phase) !== "speaking") return;
+      await speaker;
+      if (closedRef.current) return;
+      if (parts.length === 0) { // nothing to say (only an action)
+        if (phaseRef.current !== "thinking") return;
+        go("speaking");
+      }
+      if ((phaseRef.current as Phase) !== "speaking") return;
       if (pauseMicWhileSpeaking && !(await startMicRef.current())) return;
       go("listening");
     } catch (e) {
@@ -187,7 +225,7 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
     closedRef.current = false;
     void voiceStatus().then(setStatus).catch(() => undefined);
     // Wake the AI model now, while the user is still talking, so the first answer is not 10 s late.
-    void api.aiStatus().then((s) => { const m = model ?? s.active_model; if (m) return api.loadModel(m); }).catch(() => undefined);
+    void api.warmVoice().catch(() => undefined); // the fast voice model
 
     const startMic = async (): Promise<boolean> => {
       try {
@@ -293,6 +331,10 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
   const scale = phase === "hearing" || phase === "listening" ? 1 + level * 0.35 : 1;
   const bnWeak = status && status.stt_ready && !status.bangla_stt_tuned;
 
+  // On the phone over plain http the browser blocks the microphone: show the one-time setup instead of a dead end.
+  if (ON_PHONE && !window.isSecureContext) {
+    return <div className="voice-mode" role="dialog" aria-label="Voice setup"><TalkSetup onClose={() => onClose(convRef.current)} /></div>;
+  }
   return (
     <div className="voice-mode" role="dialog" aria-label="Voice conversation">
       <div className="voice-top">

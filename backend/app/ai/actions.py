@@ -8,6 +8,7 @@ task it adds to the audit log. Nothing else the model writes is ever executed.
 """
 
 import re
+import unicodedata
 from datetime import date, datetime
 
 from app.computer import system_info
@@ -24,14 +25,18 @@ ACTION_HELP = (
     "[[REMEMBER: category | the fact, in the user's words]] with category one of personal, work, learning, projects, "
     "ideas, resources, and say you will remember it. Use SAVED MEMORIES below to answer; never invent memories."
     " When the user asks to create a project, write [[PROJECT: name]]."
+    " When the user asks to be reminded at a time (\"৫টায় মনে করিয়ে দিও …\", \"remind me at …\"), write "
+    "[[REMIND: HH:MM | what to remind]] (24-hour time); SX AI will notify and speak it at that time."
     " When the user asks to open or show an SX AI page, write [[GO: page]] with page one of dashboard, chat, agents, "
-    "brain, voice, memory, computer, projects, creative, tools, files, learning, video, tasks, monitor, settings."
+    "brain, voice, voice-change, memory, computer, automation, projects, research, creative, tools, files, learning, video, "
+    "tasks, monitor, settings."
 )
 
 TAG = re.compile(r"\[\[\s*ADD_TASK\s*:\s*([^|\]\n]{1,200}?)\s*(?:\|\s*([0-2]?\d:[0-5]\d)?\s*)?\]\]")
 MAX_ACTIONS = 3
 REMEMBER = re.compile(r"\[\[\s*REMEMBER\s*:\s*([a-z]{3,12})\s*\|\s*([^\]\n]{1,600}?)\s*\]\]", re.I)
 PROJECT = re.compile(r"\[\[\s*PROJECT\s*:\s*([^\]|\n]{1,120}?)\s*\]\]", re.I)
+REMIND = re.compile(r"\[\[\s*REMIND\s*:\s*([0-2]?\d:[0-5]\d)\s*\|\s*([^\]\n]{1,200}?)\s*\]\]", re.I)
 GO = re.compile(r"\[\[\s*GO\s*:\s*([a-z-]{3,20})\s*\]\]", re.I)
 PAGES = {"dashboard", "chat", "agents", "brain", "voice", "voice-change", "memory", "computer", "automation",
          "projects", "research", "creative", "tools", "files", "learning", "video", "tasks", "monitor", "settings"}
@@ -128,6 +133,13 @@ def run_actions(db: Database, reply: str) -> list[dict]:
     for m in list(PROJECT.finditer(reply))[:2]:
         p = add_project(db, m.group(1).strip(), source="ai")
         done.append({"kind": "project.add", "title": p["name"], "project_id": p["id"]})
+    from app.automation.routes import add_reminder
+
+    for m in list(REMIND.finditer(reply))[:2]:
+        hh, mm = m.group(1).split(":")
+        if int(hh) <= 23:
+            r = add_reminder(db, f"{int(hh):02d}:{mm}", m.group(2).strip())
+            done.append({"kind": "reminder.add", "title": r["title"], "time": r["time"], "date": r["date"]})
     for m in list(GO.finditer(reply))[:1]:
         if m.group(1).lower() in PAGES:
             done.append({"kind": "navigate", "page": m.group(1).lower()})
@@ -135,6 +147,70 @@ def run_actions(db: Database, reply: str) -> list[dict]:
 
 
 def strip_tags(reply: str) -> str:
-    for rx in (TAG, REMEMBER, PROJECT, GO):
+    for rx in (TAG, REMEMBER, PROJECT, REMIND, GO):
         reply = rx.sub("", reply)
     return reply.strip()
+
+
+# ---------------- Backups for when the model says it did something but forgot its tag ----------------
+
+BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+def _nfc(s: str) -> str:
+    """One spelling for Bangla letters that can be typed two ways (য় as one letter or য + ়)."""
+    return unicodedata.normalize("NFC", s)
+
+
+SAYS_REMIND = re.compile(_nfc(r"মনে করিয়ে দ|মনে করাব|রিমাইন্ড|remind you|i'll remind|i will remind"), re.I)
+ASKS_REMIND = re.compile(_nfc(r"মনে করি|রিমাইন্ড|remind"), re.I)
+SAYS_REMEMBER = re.compile(_nfc(r"মনে রাখব|মনে রাখলাম|মনে রেখেছি|সংরক্ষণ কর|i'll remember|i will remember|remembered"), re.I)
+ASKS_REMEMBER = re.compile(_nfc(r"মনে রাখ|মনে রেখ|remember"), re.I)
+TIME_WORDS = re.compile(r"(সকাল|ভোর|দুপুর|বিকাল|বিকেল|সন্ধ্যা|সন্ধ্যা|রাত|morning|afternoon|evening|night)?\s*"
+                        r"(\d{1,2})(?:[:.](\d{2}))?\s*(?:\u099f\u09be(?:\u09df|\u09af\u09bc|\u09b0)?|o'?clock)?\s*(am|pm|a\.m\.|p\.m\.)?", re.I)
+
+
+def parse_time(said: str) -> str | None:
+    """'বিকাল ৫টায়' → 17:00, 'at 9:30 pm' → 21:30. None when no clear time is given."""
+    text = _nfc(said).translate(BN_DIGITS)
+    for m in TIME_WORDS.finditer(text):
+        part, h, mi, ap = m.group(1), m.group(2), m.group(3), m.group(4)
+        if not (part or mi or ap or re.search(r"\d\s*(\u099f\u09be(\u09df|\u09af\u09bc|\u09b0)|o'?clock)", m.group(0))):
+            continue  # "৩টা ভিডিও" is a count, not a time: needs টায়, a part of the day, :mm or am/pm
+        hh, mm = int(h), int(mi or 0)
+        if hh > 23 or mm > 59:
+            continue
+        part = (part or "").lower()
+        pm = (ap or "").lower().startswith("p") or part in ("বিকাল", "বিকেল", "সন্ধ্যা", "সন্ধ্যা", "afternoon", "evening") \
+            or (part in ("রাত", "night") and hh >= 6) or (part == "দুপুর" and hh < 5)
+        if pm and hh < 12:
+            hh += 12
+        if (ap or "").lower().startswith("a") and hh == 12:
+            hh = 0
+        if not part and not ap and 1 <= hh <= 11:  # "৫টায়": whichever 5 o'clock comes next
+            now = datetime.now()
+            if (hh, mm) <= (now.hour, now.minute) < (hh + 12, mm):
+                hh += 12
+        return f"{hh:02d}:{mm:02d}"
+    return None
+
+
+def fallback_actions(db: Database, said: str, reply: str, done: list[dict]) -> list[dict]:
+    """Carries out a reminder or 'remember this' that the reply promised but did not tag. Only when the user
+    clearly asked for it; the time and the text come from the user's own words."""
+    kinds = {d.get("kind") for d in done}
+    said, reply = _nfc(said), _nfc(reply)
+    out = []
+    if "reminder.add" not in kinds and ASKS_REMIND.search(said) and SAYS_REMIND.search(reply):
+        at = parse_time(said)
+        if at:
+            from app.automation.routes import add_reminder
+
+            r = add_reminder(db, at, said.strip()[:200])
+            out.append({"kind": "reminder.add", "title": r["title"], "time": r["time"], "date": r["date"]})
+    elif "memory.add" not in kinds and ASKS_REMEMBER.search(said) and SAYS_REMEMBER.search(reply):
+        from app.memory.routes import remember
+
+        fact = re.sub(_nfc(r"(মনে রাখো|মনে রাখবে|মনে রেখো|remember( that)?)[,:।]?"), "", said, flags=re.I).strip(" ,।.")
+        if len(fact) >= 3:
+            saved = remember(db, "personal", fact, source="ai")
+            out.append({"kind": "memory.add", "title": saved["title"], "category": saved["category"]})
+    return out

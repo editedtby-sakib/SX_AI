@@ -52,6 +52,8 @@ PHONE_API = (
     ("POST", "/api/voice/speak"),  # Bangla read-aloud: phones have no Bangla voice of their own
     ("POST", "/api/voice/transcribe"),  # talk to SX AI from the phone (audio in memory only, never saved)
     ("GET", "/api/agent/status"),
+    ("GET", "/api/automation/events"),
+    ("POST", "/api/chat/warm"),  # reminders show on the phone too
     ("POST", "/api/agent/pending/"),  # Approve / Deny what SX AI asked to do on the PC
     ("POST", "/api/agent/open-file"),
     ("POST", "/api/agent/stop"),  # Emergency Stop works from the phone too

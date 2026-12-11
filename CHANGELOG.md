@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.12.0 — 2026-12-11
+
+### Faster, more reliable voice
+- Voice mode uses the small, fast **gemma4:e4b** model: the answer starts in ~0.5 s (was 1.2–2.3 s). Typed chat keeps gemma4:12b.
+- The reply is spoken **sentence by sentence** while the AI is still writing.
+- Speech recognition and the Bangla voice load when SX AI starts (the first sentence was 5 s late).
+- SX AI waits 1.0 s (was 1.3 s) of silence before answering.
+- The live PC facts now go with the newest message, so the AI re-uses what it already read (faster first word).
+- When an action can't run (e.g. Emergency Stop is on), SX AI now says so — aloud too — instead of only "opening…".
+- Backups when the model forgets its action: misspelt app names from speech ("outen premiar") still open the
+  right app (from Windows' app list only); promised reminders and "মনে রাখো" are still saved.
+- Phone: in the full SX AI view, voice mode over plain http now shows the setup steps instead of a dead end.
+
+### PC Control Agent — more actions
+- Open a file by name ("আমার thumbnail ফাইলটা খোলো"), Google and YouTube search, volume up/down/mute,
+  play/pause/next/previous, show desktop, screenshot (saved in Pictures\Screenshots).
+- Close an app and lock the PC — only after you press Approve. Windows' own programs are never closed.
+- Websites and documents open directly in Normal mode (programs and scripts are still never opened).
+
+### New pages (every sidebar page now works)
+- **Automation**: reminders and scheduled PC actions (every day / Mon–Fri / weekends / once), on/off, Run now,
+  history. Tasks with a time remind you too. "বিকাল ৫টায় মনে করিয়ে দিও …" in chat or by voice sets one.
+- **Research**: searches the web (DuckDuckGo, no account), reads the top pages and answers with numbered sources;
+  save to Memory. Pages on your home network are never opened; DuckDuckGo human checks are never bypassed.
+- **Voice Change**: choose or record audio, effects (deep, male/female-like, chipmunk, robot, radio, echo, hall)
+  with exact pitch change (WSOLA), play and save WAV. All on the PC, nothing uploaded.
+
 ## 0.11.0 — 2026-12-11
 
 ### Added
