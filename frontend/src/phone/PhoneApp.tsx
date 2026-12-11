@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { Activity, AudioLines, CheckCircle2, Circle, ListChecks, MessageSquarePlus, MessagesSquare, Mic, Send, Square, Volume2, VolumeX } from "lucide-react";
+import { Activity, AudioLines, LayoutGrid, CheckCircle2, Circle, ListChecks, MessageSquarePlus, MessagesSquare, Mic, Send, Square, Volume2, VolumeX } from "lucide-react";
 import { VoiceMode } from "../components/chat/VoiceMode";
+import App from "../App";
 import { api, ApiError, PHONE_TOKEN_KEY, speakBangla, streamChat } from "../services/api";
 import type { ChatMessage, SystemSnapshot, Task } from "../services/api";
 import { bytes, todayIso } from "../services/format";
@@ -9,7 +10,7 @@ import { CHARACTER_BY_ID } from "../data/characters";
 import type { CharacterId } from "../services/api";
 import { Markdown } from "../components/chat/Markdown";
 
-type Tab = "chat" | "tasks" | "pc";
+type Tab = "chat" | "tasks" | "pc" | "all";
 type Link = "checking" | "ok" | "unpaired" | "off" | "offline";
 
 // Take the pairing token from the QR link (#t=...), keep it on this phone, and remove it from the address bar.
@@ -70,6 +71,10 @@ export function PhoneApp() {
   const [name, setName] = useState("");
   const [character, setCharacter] = useState<CharacterId>("sx-core");
   const [tab, setTab] = useState<Tab>("chat");
+  // Stays in the full SX AI after a reload (sessionStorage: this tab only, nothing secret in it).
+  const [full, setFullState] = useState(() => sessionStorage.getItem("sxai_phone_full") === "1");
+  const setFull = (v: boolean) => { sessionStorage.setItem("sxai_phone_full", v ? "1" : "0"); setFullState(v); };
+  const [fullAllowed, setFullAllowed] = useState(false);
 
   const check = useCallback(async () => {
     if (!localStorage.getItem(PHONE_TOKEN_KEY)) { setLink("unpaired"); return; }
@@ -77,6 +82,7 @@ export function PhoneApp() {
       const h = await api.phoneHello();
       setName(h.name.split(" ").pop() ?? "");
       setCharacter(h.character);
+      setFullAllowed(!!h.full_control);
       setLink("ok");
     } catch (e) {
       if (e instanceof ApiError) setLink(e.status === 401 ? "unpaired" : e.status === 403 ? "off" : "offline");
@@ -106,6 +112,14 @@ export function PhoneApp() {
     );
   }
 
+  // The whole SX AI (every sidebar page), when "Full control from phone" is on at the PC.
+  if (full && fullAllowed) return <App phone={{ onExit: () => { setFull(false); setTab("chat"); } }} />;
+
+  const openAll = () => {
+    setTab("all");
+    void api.phoneHello().then((h) => { setFullAllowed(!!h.full_control); if (h.full_control) setFull(true); }).catch(() => {});
+  };
+
   return (
     <div className="ph">
       <header className="ph-top">
@@ -119,11 +133,22 @@ export function PhoneApp() {
         {tab === "chat" && <PhoneChat name={name} avatar={ch.image} character={character} />}
         {tab === "tasks" && <PhoneTasks />}
         {tab === "pc" && <PhonePc />}
+        {tab === "all" && (
+          <div className="ph-hello">
+            <LayoutGrid size={40} />
+            <h2>All of SX AI</h2>
+            {fullAllowed
+              ? <button className="ph-talk" onClick={() => setFull(true)}><LayoutGrid size={20} /> Open full SX AI</button>
+              : <p>To use every page (Dashboard, AI Chat, Agents, Settings…) from this phone, turn on
+                  <b> Full control from phone</b> on the PC: SX AI → Settings → Phone Access. Then tap All again.</p>}
+          </div>
+        )}
       </main>
       <nav className="ph-tabs">
         <button className={tab === "chat" ? "on" : ""} onClick={() => setTab("chat")}><MessagesSquare size={22} />Chat</button>
         <button className={tab === "tasks" ? "on" : ""} onClick={() => setTab("tasks")}><ListChecks size={22} />Tasks</button>
         <button className={tab === "pc" ? "on" : ""} onClick={() => setTab("pc")}><Activity size={22} />PC</button>
+        <button className={tab === "all" ? "on" : ""} onClick={openAll}><LayoutGrid size={22} />All</button>
       </nav>
     </div>
   );

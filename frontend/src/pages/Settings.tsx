@@ -4,7 +4,7 @@ import {
   Palette, RefreshCw, Save, Settings as SettingsIcon, Shield, Smartphone, Workflow, AudioLines,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api, voiceStatus } from "../services/api";
+import { api, ON_PHONE, voiceStatus } from "../services/api";
 import type { AuditEntry, UserSettings, VoiceStatus } from "../services/api";
 import { useApp } from "../state/AppContext";
 import { Toggle } from "../components/ui";
@@ -216,7 +216,9 @@ export function SettingsPage() {
             </div>
           )}
 
-          {cat === "phone" && <PhoneAccess />}
+          {cat === "phone" && (ON_PHONE
+            ? <p className="muted">Phone Access can only be changed in SX AI on the PC, so a lost phone can never unlock itself.</p>
+            : <PhoneAccess />)}
 
           {cat === "network" && (
             <>

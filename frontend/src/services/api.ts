@@ -194,6 +194,8 @@ export interface AudioDevices {
 
 export interface PhoneStatus {
   enabled: boolean;
+  /** The paired phone may use all of SX AI (every page), not only chat, tasks and status. */
+  full_control: boolean;
   listening_on_network: boolean;
   restart_needed: boolean;
   paired: boolean;
@@ -214,6 +216,14 @@ export class ApiError extends Error {
 
 /** On a paired phone, every request carries the pairing token. On the PC there is none. */
 export const PHONE_TOKEN_KEY = "sxai_phone_token";
+/** This page is open on the phone (http(s)://<PC>/phone), not in the SX AI window on the PC. */
+export const ON_PHONE = location.pathname.startsWith("/phone");
+/** The PC address with the phone's token, for images a phone may load (the token never goes into a URL). */
+export async function phoneBlobUrl(path: string): Promise<string> {
+  const r = await fetch(path, { headers: authHeaders(false) });
+  if (!r.ok) throw new Error(String(r.status));
+  return URL.createObjectURL(await r.blob());
+}
 function authHeaders(json: boolean): Record<string, string> {
   const h: Record<string, string> = json ? { "Content-Type": "application/json" } : {};
   const token = localStorage.getItem(PHONE_TOKEN_KEY);
@@ -275,7 +285,8 @@ export const api = {
   phoneClaim: (code: string) => request<{ token: string }>("/api/phone/claim", { method: "POST", body: JSON.stringify({ code }) }),
   phoneRevoke: () => request<PhoneStatus>("/api/phone/revoke", { method: "POST" }),
   phoneCert: () => request<{ url: string; qr_svg: string; fingerprint: string | null }>("/api/phone/cert"),
-  phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId }>("/api/phone/hello"),
+  phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId; full_control: boolean }>("/api/phone/hello"),
+  phoneFullControl: (enabled: boolean) => request<PhoneStatus>("/api/phone/full-control", { method: "POST", body: JSON.stringify({ enabled }) }),
   audit: (limit = 50) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),
 };
 

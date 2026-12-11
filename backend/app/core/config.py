@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "SX AI"
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.9.0"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 

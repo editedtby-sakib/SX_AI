@@ -5,8 +5,9 @@ Security model
 - When on, SX AI also listens on your home network, but every request from another device must carry
   a pairing token (256-bit random). Only a SHA-256 hash of the token is stored.
 - Pairing a new phone replaces the old token, so the old link stops working at once.
-- A phone can only use an allow-list: health, PC status, AI status, chat and tasks. Settings,
-  phone pairing, model control and the audit log stay PC-only.
+- A phone can only use an allow-list: health, PC status, AI status, chat and tasks.
+- "Full control from phone" (a separate switch on the PC, off by default) lets the paired phone use the
+  whole SX AI like the PC does. Phone access itself (turning it on/off, pairing, the switch) stays PC-only.
 - Every refused request from another device is written to the audit log.
 - The iPhone Home Screen app has its own storage, so it can also pair with a 6-digit code shown on the PC.
   The code is single-use, expires after 10 minutes, allows 5 wrong tries, and lives only in memory.
@@ -51,6 +52,10 @@ PHONE_API = (
     ("POST", "/api/voice/transcribe"),  # talk to SX AI from the phone (audio in memory only, never saved)
 )
 
+# With full control on, a paired phone may use every API except these (phone access stays PC-only).
+PC_ONLY_PREFIXES = ("/api/phone/",)
+PHONE_SELF = ("/api/phone/hello",)
+
 # Pages and files a phone may open before it is paired (they hold no data).
 PUBLIC_PATHS = ("/phone", "/favicon.svg", "/sxai.ico", "/manifest.webmanifest", "/apple-touch-icon.png",
                 "/icon-192.png", "/icon-512.png", "/api/phone/claim", "/api/phone/ca.crt")
@@ -80,6 +85,18 @@ def _set(db: Database, key: str, value: str | None) -> None:
 
 def is_enabled(db: Database) -> bool:
     return _get(db, "_phone_enabled") == "1"
+
+
+def full_control(db: Database) -> bool:
+    return _get(db, "_phone_full_control") == "1"
+
+
+def _phone_may(db: Database, method: str, path: str) -> bool:
+    if any(method == m and (path == p or path.startswith(p)) for m, p in PHONE_API):
+        return True
+    if not full_control(db) or not path.startswith("/api/"):
+        return False
+    return path in PHONE_SELF or not path.startswith(PC_ONLY_PREFIXES)
 
 
 def _hash(token: str) -> str:
@@ -138,7 +155,7 @@ async def phone_guard(request: Request, call_next):
         return refuse(403, "Phone access is turned off on the PC.")
     if path in PUBLIC_PATHS or path.startswith("/assets/"):
         return await call_next(request)
-    if not any(method == m and (path == p or path.startswith(p)) for m, p in PHONE_API):
+    if not _phone_may(db, method, path):
         return refuse(403, "This action is only allowed on the PC.")
     if not token_valid(db, request.headers.get(TOKEN_HEADER)):
         return refuse(401, "This phone is not paired. Scan the QR code in SX AI Settings → Phone Access.")
@@ -162,6 +179,7 @@ def _status(request: Request) -> dict:
     listening_lan = config.host in ("0.0.0.0", "::")
     return {
         "enabled": is_enabled(db),
+        "full_control": full_control(db),
         "listening_on_network": listening_lan,
         "restart_needed": is_enabled(db) != listening_lan,
         "paired": _get(db, "_phone_token_hash") is not None,
@@ -187,6 +205,16 @@ def enable(request: Request, body: EnableRequest) -> dict:
     db = request.app.state.db
     _set(db, "_phone_enabled", "1" if body.enabled else "0")
     db.audit("user", "phone.enable" if body.enabled else "phone.disable", level=3)
+    return _status(request)
+
+
+@router.post("/full-control")
+def set_full_control(request: Request, body: EnableRequest) -> dict:
+    """PC only: let the paired phone use all of SX AI (every page), not just chat, tasks and status."""
+    _require_pc(request)
+    db = request.app.state.db
+    _set(db, "_phone_full_control", "1" if body.enabled else "0")
+    db.audit("user", "phone.full_control.on" if body.enabled else "phone.full_control.off", level=3)
     return _status(request)
 
 
@@ -266,7 +294,8 @@ def ca_certificate(request: Request) -> Response:
 def hello(request: Request) -> dict:
     """The phone calls this to check that its pairing still works."""
     prefs = request.app.state.settings_store.get_all()
-    return {"ok": True, "name": prefs["display_name"], "character": prefs["selected_character"]}
+    return {"ok": True, "name": prefs["display_name"], "character": prefs["selected_character"],
+            "full_control": full_control(request.app.state.db)}
 
 
 class ClaimRequest(BaseModel):

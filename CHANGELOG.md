@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0 — 2026-12-11
+
+### Added
+- **All of SX AI on the phone**: a new **All** tab in the phone app opens the complete SX AI (Dashboard, AI Chat, Agents, every sidebar page) in a phone layout, with the sidebar as a slide-in menu and a button back to the simple phone view.
+- **Full control from phone** switch (Settings → Phone Access, off by default, PC-only): when on, the paired phone may use every SX AI function like the PC. Phone Access itself (on/off, pairing, this switch) can still only be changed on the PC, so a lost phone can never unlock itself. Audited.
+- **Pin to taskbar**: the SX AI window now tells Windows its own name, icon and start command, so "Pin to taskbar" pins SX AI with its icon (not "pythonw") and a click opens SX AI. Nothing is written to the registry.
+
+### Fixed
+- Profile photo now shows on the phone too (loaded with the pairing token, never in a URL).
+
 ## 0.8.0 — 2026-12-11
 
 ### Added

@@ -97,6 +97,61 @@ def set_window_icon(hwnd: int, path: Path) -> None:
                 user32.SendMessageW(hwnd, 0x0080, which, hicon)  # WM_SETICON
 
 
+class _GUID(ctypes.Structure):
+    _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD), ("d4", ctypes.c_ubyte * 8)]
+
+    @classmethod
+    def parse(cls, text: str) -> "_GUID":
+        import uuid
+
+        b = uuid.UUID(text).bytes_le
+        g = cls()
+        ctypes.memmove(ctypes.byref(g), b, 16)
+        return g
+
+
+class _PROPERTYKEY(ctypes.Structure):
+    _fields_ = [("fmtid", _GUID), ("pid", wintypes.DWORD)]
+
+
+class _PROPVARIANT(ctypes.Structure):
+    _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort), ("r3", ctypes.c_ushort),
+                ("pwsz", ctypes.c_wchar_p), ("pad", ctypes.c_void_p)]
+
+
+def set_taskbar_identity(hwnd: int, icon: Path) -> bool:
+    """Lets "Pin to taskbar" pin SX AI itself (name, icon, how to start it) instead of "pythonw".
+
+    Windows reads these from the window's own property store; nothing is written to disk or the registry.
+    """
+    fmtid = _GUID.parse("{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}")  # PKEY_AppUserModel_*
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    command = f'"{pythonw}" "{Path(__file__).resolve()}"'
+    values = (  # pid → value; the ID must match SetCurrentProcessExplicitAppUserModelID
+        (5, APP_ID), (2, command), (4, TITLE), (3, f"{icon},0"),
+    )
+    store = ctypes.c_void_p()
+    iid = _GUID.parse("{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}")  # IID_IPropertyStore
+    shell32 = ctypes.windll.shell32
+    shell32.SHGetPropertyStoreForWindow.argtypes = [wintypes.HWND, ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)]
+    if shell32.SHGetPropertyStoreForWindow(hwnd, ctypes.byref(iid), ctypes.byref(store)) != 0 or not store:
+        return False
+    vtbl = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    set_value = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_PROPERTYKEY),
+                                   ctypes.POINTER(_PROPVARIANT))(vtbl[6])
+    commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(vtbl[7])
+    release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+    ok = True
+    try:
+        for pid, text in values:
+            pv = _PROPVARIANT(vt=31, pwsz=text)  # VT_LPWSTR
+            ok &= set_value(store, ctypes.byref(_PROPERTYKEY(fmtid, pid)), ctypes.byref(pv)) == 0
+        ok &= commit(store) == 0
+    finally:
+        release(store)
+    return ok
+
+
 def apply_app_icon(hwnd: int, icon_id: str) -> bool:
     """Shows the chosen icon on the window and taskbar, and copies it for the desktop shortcut."""
     if icon_id not in ICON_IDS:
@@ -186,6 +241,8 @@ def main() -> None:
                     apply_app_icon(hwnd, json.loads(r.read()).get("app_icon", "sx-ai"))
             except (OSError, ValueError) as exc:
                 log.info("Saved app icon not applied: %s", exc)
+            pinned = set_taskbar_identity(hwnd, SHORTCUT_ICON if SHORTCUT_ICON.exists() else ICON)
+            log.info("Taskbar pin identity %s", "set" if pinned else "not set")
             user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
             if not api._full:  # open full screen: the whole monitor, no title bar or taskbar (F11 to leave)
                 api.toggle_fullscreen()

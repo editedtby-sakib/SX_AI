@@ -628,3 +628,34 @@ kbd {
 .icon-opt img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .icon-opt.is-on { border-color: var(--violet-300, #c4b5fd); box-shadow: 0 0 16px rgba(139, 92, 246, 0.6); }
 .icon-opt:hover { border-color: var(--border-strong); }
+/* ---------- The whole SX AI on the phone (Full control from phone) ---------- */
+.app--phone, .app--phone.app--compact { display: block; height: 100dvh; overflow: hidden; }
+.app--phone .main { height: calc(100dvh - 52px - env(safe-area-inset-top)); }
+.phone-bar {
+  display: flex; align-items: center; gap: 12px; height: calc(52px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 10px 0; background: var(--bg-1, #070818); border-bottom: 1px solid var(--border);
+}
+.phone-bar strong { flex: 1; font-size: 17px; }
+.phone-bar button {
+  width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px;
+  background: var(--surface-inset); border: 1px solid var(--border-strong); color: var(--text-1);
+}
+.app--phone .sidebar {
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 160; width: min(290px, 84vw);
+  padding-top: env(safe-area-inset-top); transform: translateX(-102%); transition: transform 0.22s ease;
+  overflow-y: auto;
+}
+.app--phone.app--menu .sidebar { transform: none; }
+.phone-scrim { position: fixed; inset: 0; z-index: 150; background: rgba(0, 0, 0, 0.55); }
+.app--phone .sidebar .brand-text, .app--phone .sidebar .profile-text { display: grid; }
+.app--phone .sidebar .nav-label, .app--phone .sidebar .nav-phase { display: inline; }
+.app--phone .sidebar .nav-item { justify-content: flex-start; padding: 0 12px; }
+.app--phone .collapse-btn { display: none; }
+.app--phone .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 10px; height: auto; }
+.app--phone .topbar-nav, .app--phone .search-trigger kbd { display: none; }
+.app--phone .main-scroll { padding: 12px; }
+.app--phone .grid-2, .app--phone .grid-3, .app--phone .grid-4 { grid-template-columns: minmax(0, 1fr); }
+.app--phone .page-head { flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.app--phone .page-head > * { min-width: 0; max-width: 100%; }
+.app--phone .page-head h1 { font-size: 24px; }
+.app--phone .page-head .page-icon, .app--phone .page-head > svg { display: none; }

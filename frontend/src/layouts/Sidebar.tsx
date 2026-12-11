@@ -5,9 +5,9 @@ import { useApp } from "../state/AppContext";
 import { appIconSrc } from "../data/characters";
 import { Avatar, ProfilePictureModal } from "../components/settings/ProfilePicture";
 
-export function Sidebar() {
+export function Sidebar({ forceExpanded = false }: { forceExpanded?: boolean } = {}) {
   const { page, navigate, settings, updateSettings, backendOnline } = useApp();
-  const compact = settings?.sidebar_collapsed ?? false;
+  const compact = forceExpanded ? false : settings?.sidebar_collapsed ?? false;
   const name = settings?.display_name?.trim() || "";
   const [picOpen, setPicOpen] = useState(false);
 

@@ -101,6 +101,21 @@ export function PhoneAccess() {
 
           <div className="set-row">
             <div>
+              <strong><Smartphone size={15} /> Full control from phone</strong>
+              <small>Off: the phone can chat, talk, see today's tasks and PC status. On: the paired phone can use
+                every SX AI page (Dashboard, AI Chat, Agents, Settings…) like this PC. Phone Access itself
+                (pairing, this switch) can only be changed here on the PC.</small>
+            </div>
+            <div className="set-control">
+              <Toggle label="Full control from phone" checked={st.full_control} onChange={(v) => run(async () => {
+                setSt(await api.phoneFullControl(v));
+                toast(v ? "The phone can now use all of SX AI. Open the All tab on the phone." : "The phone is back to chat, tasks and status.", "ok");
+              })} />
+            </div>
+          </div>
+
+          <div className="set-row">
+            <div>
               <strong><Mic size={15} /> Talk from iPhone</strong>
               <small>{st.https_ready
                 ? "One-time setup: the iPhone only lets a page use its microphone over a secure link. Install SX AI's own certificate on the iPhone, then pair (again)."
@@ -134,8 +149,8 @@ export function PhoneAccess() {
           )}
 
           <div className="privacy">
-            <p><ShieldCheck size={14} /> <strong>Security:</strong> only a paired phone can connect, and only to chat, tasks and status.
-              Settings, pairing and the log stay on the PC. Every refused attempt is logged.</p>
+            <p><ShieldCheck size={14} /> <strong>Security:</strong> only a paired phone can connect{st.full_control ? ", and it can use every page (Phone Access itself stays PC-only)." : ", and only to chat, tasks and status. Settings, pairing and the log stay on the PC."}
+              {" "}Every refused attempt is logged.</p>
             <p><Smartphone size={14} /> <strong>Address:</strong> <code>{st.lan_ip ?? "no network"}:{st.port}</code>
               {st.https_ready && <> · secure <code>https://{st.lan_ip}:{st.https_port}</code></>}
               {st.listening_on_network ? " · reachable on your Wi-Fi" : " · not reachable yet (restart needed)"}</p>

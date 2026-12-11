@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { Menu, Smartphone, X } from "lucide-react";
 import { AppProvider, useApp } from "./state/AppContext";
 import { Sidebar } from "./layouts/Sidebar";
 import { TopBar } from "./layouts/TopBar";
@@ -24,11 +26,27 @@ function CurrentPage() {
   }
 }
 
-function Shell() {
+/** On the phone the whole SX AI runs with the sidebar as a slide-in menu. */
+export interface PhoneShell { onExit: () => void }
+
+function Shell({ phone }: { phone?: PhoneShell }) {
   const { settings, page, voiceOpen, setVoiceOpen, bumpData } = useApp();
+  const [menu, setMenu] = useState(false);
+  useEffect(() => { setMenu(false); }, [page]);
+  const cls = phone ? `app app--phone${menu ? " app--menu" : ""}` : `app${settings?.sidebar_collapsed ? " app--compact" : ""}`;
   return (
-    <div className={`app${settings?.sidebar_collapsed ? " app--compact" : ""}`}>
-      <Sidebar />
+    <div className={cls}>
+      {phone && (
+        <div className="phone-bar">
+          <button onClick={() => setMenu(!menu)} aria-label={menu ? "Close menu" : "Open menu"}>
+            {menu ? <X size={22} /> : <Menu size={22} />}
+          </button>
+          <strong>SX AI</strong>
+          <button onClick={phone.onExit} aria-label="Back to the phone app"><Smartphone size={20} /></button>
+        </div>
+      )}
+      {phone && menu && <div className="phone-scrim" onClick={() => setMenu(false)} />}
+      <Sidebar forceExpanded={!!phone} />
       <div className="main">
         <TopBar />
         <main className="main-scroll" key={page}>
@@ -42,10 +60,10 @@ function Shell() {
   );
 }
 
-export default function App() {
+export default function App({ phone }: { phone?: PhoneShell } = {}) {
   return (
     <AppProvider>
-      <Shell />
+      <Shell phone={phone} />
     </AppProvider>
   );
 }

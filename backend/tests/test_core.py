@@ -174,6 +174,18 @@ def test_phone_access_security(client):
     assert phone.delete("/api/tasks/1", headers=h).status_code == 403
     # Phone may add tasks.
     assert phone.post("/api/tasks", json={"title": "from phone"}, headers=h).status_code in (200, 201)
+    # Full control (PC switch, off by default): the phone may use everything except phone access itself.
+    assert phone.post("/api/phone/full-control", json={"enabled": True}, headers=h).status_code == 403
+    assert client.post("/api/phone/full-control", json={"enabled": True}).json()["full_control"] is True
+    assert phone.get("/api/phone/hello", headers=h).json()["full_control"] is True
+    assert phone.get("/api/audit", headers=h).status_code == 200
+    assert phone.get("/api/chat/conversations", headers=h).status_code == 200
+    assert phone.post("/api/phone/pair", headers=h).status_code == 403
+    assert phone.post("/api/phone/revoke", headers=h).status_code == 403
+    assert phone.post("/api/phone/enable", json={"enabled": False}, headers=h).status_code == 403
+    assert phone.get("/assets/../api/phone/status", headers=h).status_code in (403, 404)
+    client.post("/api/phone/full-control", json={"enabled": False})
+    assert phone.get("/api/audit", headers=h).status_code == 403
     # The token is never stored in plain text.
     with client.app.state.db.connect() as conn:
         values = [r["value"] for r in conn.execute("SELECT value FROM settings").fetchall()]
