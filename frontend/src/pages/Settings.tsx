@@ -10,6 +10,9 @@ import { useApp } from "../state/AppContext";
 import { Toggle } from "../components/ui";
 import { PageHead } from "./Pages";
 import { PhoneAccess } from "../components/settings/PhoneAccess";
+import { ProfilePictureModal } from "../components/settings/ProfilePicture";
+import { APP_ICONS, appIconSrc } from "../data/characters";
+import { setAppIcon } from "../services/desktop";
 
 type Cat = { id: string; label: string; icon: LucideIcon; phase?: number; note?: string };
 
@@ -49,6 +52,7 @@ export function SettingsPage() {
   const [cat, setCat] = useState("general");
   const [draft, setDraft] = useState<Partial<UserSettings>>({});
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [picOpen, setPicOpen] = useState(false);
 
   useEffect(() => { if (settings) setDraft({ display_name: settings.display_name, owner_title: settings.owner_title, weather_city: settings.weather_city }); }, [settings]);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
@@ -65,6 +69,7 @@ export function SettingsPage() {
   return (
     <div>
       <PageHead id="settings" />
+      <ProfilePictureModal open={picOpen} onClose={() => setPicOpen(false)} />
       <div className="settings">
         <nav className="card settings-nav" aria-label="Settings categories">
           {CATS.map((c) => {
@@ -120,6 +125,20 @@ export function SettingsPage() {
 
           {cat === "appearance" && (
             <>
+              <Row title="App icon" hint="The icon on the window, taskbar, desktop shortcut and the logo at the top left.">
+                <div className="icon-grid" role="radiogroup" aria-label="App icon">
+                  {APP_ICONS.map((ic) => (
+                    <button key={ic.id} className={`icon-opt${settings.app_icon === ic.id ? " is-on" : ""}`}
+                      role="radio" aria-checked={settings.app_icon === ic.id} aria-label={ic.name} data-tip={ic.name}
+                      onClick={async () => { await set({ app_icon: ic.id }); void setAppIcon(ic.id); }}>
+                      <img src={appIconSrc(ic.id)} alt="" />
+                    </button>
+                  ))}
+                </div>
+              </Row>
+              <Row title="Profile picture" hint="Your picture next to your name. You can also click the picture in the sidebar.">
+                <button className="btn btn--ghost btn--sm" onClick={() => setPicOpen(true)}>Change picture</button>
+              </Row>
               <Row title="Animations" hint="Glow, rotating rings and transitions. Turn off for a calmer, lighter interface.">
                 <Toggle label="Animations" checked={settings.animations_enabled} onChange={(v) => set({ animations_enabled: v })} />
               </Row>

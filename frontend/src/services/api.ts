@@ -143,7 +143,12 @@ export interface UserSettings {
   notifications_enabled: boolean;
   /** 0 = automatic: scales the interface to fit big monitors. */
   ui_scale: number;
+  app_icon: AppIconId;
+  /** Profile picture: "" = initials, a character id, or "photo" (a picture stored on this PC). */
+  avatar: "" | CharacterId | "photo";
 }
+
+export type AppIconId = "sx-ai" | "lisa" | "aaron" | "nexus" | "eva" | "buddy";
 
 export interface MemoryStats {
   total: number;
@@ -236,6 +241,9 @@ export const api = {
   aiStatus: () => request<AiStatus>("/api/ai/status"),
   agents: () => request<{ agents: Agent[]; active: number }>("/api/agents"),
   settings: () => request<UserSettings>("/api/settings"),
+  setProfilePhoto: (picture: Blob) =>
+    request<UserSettings>("/api/profile/photo", { method: "PUT", body: picture }),
+  removeProfilePhoto: () => request<UserSettings>("/api/profile/photo", { method: "DELETE" }),
   updateSettings: (changes: Partial<UserSettings>) =>
     request<UserSettings>("/api/settings", { method: "PUT", body: JSON.stringify(changes) }),
   tasks: (scope: "today" | "all") => request<TaskList>(`/api/tasks?scope=${scope}`),

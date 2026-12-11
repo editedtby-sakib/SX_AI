@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, X } from "lucide-react";
 import { ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
 import type { VoiceStatus } from "../../services/api";
+import { useApp } from "../../state/AppContext";
+import { CHARACTER_BY_ID } from "../../data/characters";
+import { TalkingFace } from "../ui/TalkingFace";
 
 /*
  * Hands-free voice conversation, like ChatGPT voice mode:
@@ -14,8 +17,8 @@ type Lang = "auto" | "bn" | "en";
 
 const LABEL: Record<Phase, string> = {
   starting: "Starting microphone…",
-  listening: "Listening… just talk",
-  hearing: "Hearing you…",
+  listening: "Listening… just talk (or tap the face, talk, tap again)",
+  hearing: "Hearing you… (tap the face when you finish)",
   understanding: "Understanding…",
   thinking: "Thinking…",
   speaking: "Speaking — tap the circle to interrupt",
@@ -68,6 +71,8 @@ export function VoiceMode({ conversationId, model, onClose }: {
   const [reply, setReply] = useState("");
   const [lang, setLang] = useState<Lang>("auto");
   const [status, setStatus] = useState<VoiceStatus | null>(null);
+  const { settings } = useApp();
+  const character = CHARACTER_BY_ID[settings?.selected_character ?? "sx-core"];
 
   const phaseRef = useRef<Phase>("starting");
   const convRef = useRef<number | null>(conversationId);
@@ -77,6 +82,9 @@ export function VoiceMode({ conversationId, model, onClose }: {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const closedRef = useRef(false);
+  /** Tap-to-talk: recording was started by a tap and ends with the next tap (for quiet microphones). */
+  const manualRef = useRef(false);
+  const finishRef = useRef(false);
 
   const go = useCallback((p: Phase) => { phaseRef.current = p; setPhase(p); }, []);
   useEffect(() => { langRef.current = lang; }, [lang]);
@@ -173,20 +181,22 @@ export function VoiceMode({ conversationId, model, onClose }: {
           if (now - lastLevel > 60) { setLevel(Math.min(1, rms * 12)); lastLevel = now; }
           const p = phaseRef.current;
           if (p !== "listening" && p !== "hearing") { pre = []; return; } // not listening while SX AI talks
-          const threshold = Math.max(0.015, floor * 3);
+          const threshold = Math.max(0.006, floor * 2.5); // works with quiet microphones too
           if (p === "listening") {
             if (rms < threshold) floor = floor * 0.95 + rms * 0.05; // learn the room's background noise
             pre.push(x);
             while (pre.length * frameMs > PREROLL_MS) pre.shift();
-            if (rms > threshold) { rec = [...pre]; speechMs = frameMs; quietMs = 0; go("hearing"); }
+            if (rms > threshold || manualRef.current) { rec = [...pre]; speechMs = frameMs; quietMs = 0; go("hearing"); }
             return;
           }
           rec.push(x);
           if (rms > threshold) { speechMs += frameMs; quietMs = 0; } else quietMs += frameMs;
-          if (quietMs >= SILENCE_MS || speechMs + quietMs >= MAX_SPEECH_MS) {
+          const tapped = finishRef.current;
+          if (tapped || (!manualRef.current && quietMs >= SILENCE_MS) || speechMs + quietMs >= MAX_SPEECH_MS) {
             const chunks = rec;
             rec = []; pre = [];
-            if (speechMs < MIN_SPEECH_MS) { go("listening"); return; } // a cough or click
+            finishRef.current = manualRef.current = false;
+            if (!tapped && speechMs < MIN_SPEECH_MS) { go("listening"); return; } // a cough or click
             void handleUtterance(toWav(chunks, ctx.sampleRate));
           }
         };
@@ -223,6 +233,8 @@ export function VoiceMode({ conversationId, model, onClose }: {
   }, [close]);
 
   const tapOrb = () => {
+    if (phase === "listening") { manualRef.current = true; return; } // start talking now
+    if (phase === "hearing") { finishRef.current = true; return; } // done talking: send it
     if (phase === "speaking" || phase === "thinking") {
       abortRef.current?.abort();
       stopVoice();
@@ -252,15 +264,18 @@ export function VoiceMode({ conversationId, model, onClose }: {
       </div>
 
       <button className={`voice-orb voice-orb--${phase}`} style={{ transform: `scale(${scale})` }} onClick={tapOrb}
-        aria-label={phase === "speaking" ? "Interrupt" : "Voice status"}>
-        <span className="voice-orb-core" />
+        aria-label={phase === "speaking" ? "Interrupt" : phase === "hearing" ? "Send what I said" : "Tap to talk"}>
+        <span className={`voice-face avatar-stage${phase === "speaking" ? " avatar-stage--speaking" : ""}`}>
+          <TalkingFace character={character} aspect={1} />
+        </span>
       </button>
 
+      <div className="voice-level" aria-label="Microphone level"><i style={{ width: `${Math.round(level * 100)}%` }} /></div>
       <p className="voice-phase" aria-live="polite">{phase === "error" || (phase === "paused" && error) ? error : LABEL[phase]}</p>
 
       <div className="voice-transcript">
         {heard && <p className="voice-you"><b>You:</b> {heard}</p>}
-        {reply && <p className="voice-ai"><b>SX AI:</b> {reply}</p>}
+        {reply && <p className="voice-ai"><b>{character.id === "sx-core" ? "SX AI" : character.name}:</b> {reply}</p>}
         {bnWeak && lang !== "en" && (
           <p className="voice-note">Tip: English is understood well. Bangla understanding needs the Bangla speech model (see Settings → Voice).</p>
         )}

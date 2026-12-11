@@ -141,10 +141,65 @@ def _load_tts_bn():
     return _tts_bn
 
 
+#: English words that often appear inside Bangla replies, written the way they are said in Bangla.
+SAY_IN_BANGLA = {
+    "sx": "এস এক্স", "ai": "এ আই", "ok": "ওকে", "okay": "ওকে", "video": "ভিডিও", "videos": "ভিডিও",
+    "app": "অ্যাপ", "apps": "অ্যাপ", "pc": "পিসি", "computer": "কম্পিউটার", "file": "ফাইল", "files": "ফাইল",
+    "folder": "ফোল্ডার", "youtube": "ইউটিউব", "facebook": "ফেসবুক", "google": "গুগল", "chat": "চ্যাট",
+    "voice": "ভয়েস", "mic": "মাইক", "microphone": "মাইক্রোফোন", "hello": "হ্যালো", "hi": "হাই",
+    "thanks": "থ্যাংকস", "thank": "থ্যাংক", "you": "ইউ", "sorry": "সরি", "sakib": "সাকিব", "nazmus": "নাজমুস",
+    "edit": "এডিট", "editing": "এডিটিং", "editor": "এডিটর", "content": "কনটেন্ট", "creator": "ক্রিয়েটর",
+    "lisa": "লিসা", "aaron": "অ্যারন", "nexus": "নেক্সাস", "eva": "ইভা", "buddy": "বাডি", "core": "কোর",
+    "settings": "সেটিংস", "setting": "সেটিং", "task": "টাস্ক", "tasks": "টাস্ক", "internet": "ইন্টারনেট",
+    "phone": "ফোন", "iphone": "আইফোন", "windows": "উইন্ডোজ", "email": "ইমেইল", "online": "অনলাইন",
+    "offline": "অফলাইন", "assistant": "অ্যাসিস্ট্যান্ট", "dashboard": "ড্যাশবোর্ড", "script": "স্ক্রিপ্ট",
+    "thumbnail": "থাম্বনেইল", "premiere": "প্রিমিয়ার", "photoshop": "ফটোশপ", "after": "আফটার",
+    "effects": "ইফেক্টস", "the": "দ্য", "and": "অ্যান্ড", "is": "ইজ", "my": "মাই", "name": "নেম",
+}
+_LETTER = {"a": "এ", "b": "বি", "c": "সি", "d": "ডি", "e": "ই", "f": "এফ", "g": "জি", "h": "এইচ", "i": "আই",
+           "j": "জে", "k": "কে", "l": "এল", "m": "এম", "n": "এন", "o": "ও", "p": "পি", "q": "কিউ", "r": "আর",
+           "s": "এস", "t": "টি", "u": "ইউ", "v": "ভি", "w": "ডাবলিউ", "x": "এক্স", "y": "ওয়াই", "z": "জেড"}
+_CONS = [("sh", "শ"), ("ch", "চ"), ("th", "থ"), ("ph", "ফ"), ("kh", "খ"), ("gh", "ঘ"), ("bh", "ভ"), ("dh", "ধ"),
+         ("ng", "ং"), ("ck", "ক"), ("b", "ব"), ("c", "ক"), ("d", "ড"), ("f", "ফ"), ("g", "গ"), ("h", "হ"),
+         ("j", "জ"), ("k", "ক"), ("l", "ল"), ("m", "ম"), ("n", "ন"), ("p", "প"), ("q", "ক"), ("r", "র"),
+         ("s", "স"), ("t", "ট"), ("v", "ভ"), ("w", "ও"), ("x", "ক্স"), ("y", "য়"), ("z", "জ")]
+_VOW = [("ee", "ী", "ঈ"), ("oo", "ু", "উ"), ("ai", "াই", "আই"), ("ay", "ে", "এ"), ("ou", "াউ", "আউ"),
+        ("a", "া", "আ"), ("e", "ে", "এ"), ("i", "ি", "ই"), ("o", "ো", "ও"), ("u", "ু", "উ")]
+
+
+def _latin_to_bangla(word: str) -> str:
+    """Rough Bangla spelling of an English (or Banglish) word, so the Bangla voice says it instead of skipping it."""
+    low = word.lower()
+    if low in SAY_IN_BANGLA:
+        return SAY_IN_BANGLA[low]
+    if word.isupper() and len(word) <= 5:  # an acronym such as PC or USB: say the letters
+        return " ".join(_LETTER[c] for c in low if c in _LETTER)
+    out, i, after_cons = "", 0, False
+    while i < len(low):
+        for pat, sign, full in _VOW:
+            if low.startswith(pat, i):
+                out += sign if after_cons else full
+                i, after_cons = i + len(pat), False
+                break
+        else:
+            for pat, letter in _CONS:
+                if low.startswith(pat, i):
+                    if after_cons and letter != "ং":
+                        out += "্"  # join consonant clusters (st → স্ট)
+                    out += letter
+                    i, after_cons = i + len(pat), letter != "ং"
+                    break
+            else:
+                i += 1
+    return out
+
+
 def clean_for_speech(text: str) -> list[str]:
     """Markdown/emoji-free sentences the MMS Bangla voice can read."""
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    text = re.sub(r"https?://\S+", " ", text)
     text = re.sub(r"[*_`#>|\[\]()]", " ", text)
+    text = re.sub(r"[A-Za-z]+", lambda m: " " + _latin_to_bangla(m.group(0)) + " ", text)
     parts = re.split(r"[।!?.\n:;]+", text)
     out = []
     for p in parts:
@@ -156,6 +211,8 @@ def clean_for_speech(text: str) -> list[str]:
 
 
 def speak_bn(text: str, speed: float = 1.0) -> bytes:
+    if not BENGALI.search(text):  # English replies are read by the Windows English voice instead
+        raise ValueError("Nothing Bangla to read aloud.")
     sentences = clean_for_speech(text)
     if not sentences:
         raise ValueError("Nothing Bangla to read aloud.")

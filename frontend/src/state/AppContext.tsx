@@ -51,6 +51,9 @@ interface AppState {
   chatDraft: { text: string; send: boolean } | null;
   openChat: (text: string, send?: boolean) => void;
   clearChatDraft: () => void;
+  /** Hands-free voice conversation, opened from anywhere (dashboard mic, avatar, Voice Studio). */
+  voiceOpen: boolean;
+  setVoiceOpen: (open: boolean) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -70,6 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState<{ text: string; send: boolean } | null>(null);
 
   // Interface size: automatic on big monitors, or the size chosen in Settings → Appearance.
@@ -269,9 +273,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setVoiceState,
       speak,
       stopSpeaking,
+      voiceOpen,
+      setVoiceOpen,
     }),
     [page, navigate, settings, updateSettings, healthPoll.data, backendOnline, aiPoll.data, aiPoll.refresh,
-      toast, toasts, dismissToast, notifications, notify, paletteOpen, dataVersion, voiceState, speak, stopSpeaking, chatDraft, openChat, clearChatDraft],
+      toast, toasts, dismissToast, notifications, notify, paletteOpen, dataVersion, voiceState, speak, stopSpeaking, chatDraft, openChat, clearChatDraft, voiceOpen],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 — 2026-12-11
+
+### Added
+- **Your character pictures**: SX AI, LISA, AARON, NEXUS, EVA and BUDDY use the new 768 px artwork (sharp on big monitors).
+- **Talking faces**: while SX AI speaks, the character's mouth opens and closes (lips for the human characters, BUDDY's LED smile and NEXUS's visor glow). The face is also shown inside voice mode.
+- **Voice talk from anywhere**: the dashboard mic button, Voice Studio ("Talk to SX AI") and AI Chat all open the hands-free voice conversation.
+- **App icon chooser** (Settings → Appearance): six icons made from the artwork, SX AI logo by default. Changes the window, taskbar, desktop shortcut and sidebar logo at once.
+- **Profile picture**: click the picture next to your name to pick a character, your own photo (kept only on this PC, in `data/profile/`), or your initials.
+
+### Fixed
+- Voice mode never answered on quiet microphones: the speech detector now hears much quieter input, shows a live mic level bar, and has tap-to-talk (tap the face, talk, tap again).
+- Bangla written in English letters ("ki koro") got romanized replies that the Bangla voice could not read; SX AI now answers Banglish in Bengali script.
+- The Bangla voice skipped English words ("SX AI", "video", names); they are now pronounced in Bangla.
+
 ## 0.6.0 — 2026-12-11
 
 ### Added

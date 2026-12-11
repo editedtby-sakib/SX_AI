@@ -3,7 +3,13 @@
 
 declare global {
   interface Window {
-    pywebview?: { api: { toggle_fullscreen: () => Promise<boolean>; is_fullscreen: () => Promise<boolean> } };
+    pywebview?: {
+      api: {
+        toggle_fullscreen: () => Promise<boolean>;
+        is_fullscreen: () => Promise<boolean>;
+        set_app_icon?: (id: string) => Promise<boolean>;
+      };
+    };
   }
 }
 
@@ -33,4 +39,9 @@ export function computeUiScale(setting: number): number {
   // keep at least 1280 CSS px of width so the dashboard never gets cramped
   s = Math.min(s, window.innerWidth / 1280);
   return Math.max(1, Math.round(s * 100) / 100);
+}
+/** In the desktop app: shows the chosen icon on the window, taskbar and desktop shortcut. */
+export async function setAppIcon(id: string): Promise<boolean> {
+  for (let i = 0; i < 20 && !window.pywebview?.api?.set_app_icon; i++) await new Promise((r) => setTimeout(r, 150));
+  return window.pywebview?.api?.set_app_icon ? window.pywebview.api.set_app_icon(id) : false;
 }

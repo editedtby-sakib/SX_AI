@@ -9,8 +9,10 @@ Started by the "SX AI" desktop shortcut or run.bat (pythonw.exe desktop.py, no c
 """
 
 import ctypes
+import json
 import logging
 import os
+import shutil
 import sys
 import threading
 import time
@@ -31,6 +33,10 @@ log = logging.getLogger("sx_ai.desktop")
 
 TITLE = "SX AI"
 ICON = PROJECT_ROOT / "frontend" / "public" / "sxai.ico"
+ICON_DIR = PROJECT_ROOT / "frontend" / "public" / "app-icons"
+#: The desktop shortcut points here; it is a copy of the icon chosen in Settings -> Appearance.
+SHORTCUT_ICON = PROJECT_ROOT / "data" / "app-icon.ico"
+ICON_IDS = ("sx-ai", "lisa", "aaron", "nexus", "eva", "buddy")
 APP_ID = "SXAI.PersonalAssistant"
 
 from ctypes import wintypes  # noqa: E402
@@ -79,11 +85,33 @@ def style_window(hwnd: int) -> None:
     dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), 4)
     text = ctypes.c_int(0x00FFE6E6)
     dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text), 4)
-    if ICON.exists():
+    set_window_icon(hwnd, ICON)
+
+
+def set_window_icon(hwnd: int, path: Path) -> None:
+    if path.exists():
         for size, which in ((16, 0), (32, 1)):  # ICON_SMALL, ICON_BIG
-            hicon = user32.LoadImageW(None, str(ICON), 1, size * 2, size * 2, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
+            hicon = user32.LoadImageW(None, str(path), 1, size * 2, size * 2, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
             if hicon:
                 user32.SendMessageW(hwnd, 0x0080, which, hicon)  # WM_SETICON
+
+
+def apply_app_icon(hwnd: int, icon_id: str) -> bool:
+    """Shows the chosen icon on the window and taskbar, and copies it for the desktop shortcut."""
+    if icon_id not in ICON_IDS:
+        return False
+    src = ICON_DIR / f"{icon_id}.ico"
+    if not src.exists():
+        return False
+    set_window_icon(hwnd, src)
+    try:
+        SHORTCUT_ICON.parent.mkdir(parents=True, exist_ok=True)
+        if not SHORTCUT_ICON.exists() or SHORTCUT_ICON.read_bytes() != src.read_bytes():
+            shutil.copyfile(src, SHORTCUT_ICON)
+            ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)  # SHCNE_ASSOCCHANGED: refresh icons
+    except OSError as exc:
+        log.info("Shortcut icon not updated: %s", exc)
+    return True
 
 
 def main() -> None:
@@ -134,6 +162,13 @@ def main() -> None:
             self._full = not self._full
             return self._full
 
+        def set_app_icon(self, icon_id: str) -> bool:
+            try:
+                return apply_app_icon(int(window.native.Handle.ToInt64()), str(icon_id))
+            except Exception as exc:
+                log.info("App icon not changed: %s", exc)
+                return False
+
     api = DesktopApi()
     window = webview.create_window(
         TITLE, url, width=1600, height=940, min_size=(1100, 680),
@@ -144,6 +179,11 @@ def main() -> None:
         try:
             hwnd = int(window.native.Handle.ToInt64())
             style_window(hwnd)
+            try:
+                with urllib.request.urlopen(f"{url}/api/settings", timeout=3) as r:
+                    apply_app_icon(hwnd, json.loads(r.read()).get("app_icon", "sx-ai"))
+            except (OSError, ValueError) as exc:
+                log.info("Saved app icon not applied: %s", exc)
             user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
             if not api._full:  # open full screen: the whole monitor, no title bar or taskbar (F11 to leave)
                 api.toggle_fullscreen()

@@ -454,8 +454,8 @@
 
 .voice-orb {
   position: relative;
-  width: 220px;
-  height: 220px;
+  width: 300px;
+  height: 300px;
   border-radius: 50%;
   transition: transform 0.08s linear;
   background: radial-gradient(circle at 35% 30%, var(--cyan-300), var(--violet-500) 55%, #3b0764 100%);
@@ -471,12 +471,12 @@
 .voice-orb--listening { animation: orb-breathe 3s ease-in-out infinite; }
 .voice-orb--hearing { box-shadow: 0 0 80px rgba(34, 211, 238, 0.7), 0 0 160px rgba(34, 211, 238, 0.35); }
 .voice-orb--understanding,
-.voice-orb--thinking { animation: orb-spin 1.6s linear infinite; filter: hue-rotate(25deg); }
+.voice-orb--thinking { animation: orb-think 1.2s ease-in-out infinite alternate; }
 .voice-orb--speaking { animation: orb-talk 0.5s ease-in-out infinite alternate; cursor: pointer; }
 .voice-orb--paused,
 .voice-orb--error { filter: grayscale(0.8) brightness(0.6); }
 @keyframes orb-breathe { 50% { box-shadow: 0 0 90px rgba(139, 92, 246, 0.7), 0 0 160px rgba(34, 211, 238, 0.3); } }
-@keyframes orb-spin { to { filter: hue-rotate(385deg); } }
+@keyframes orb-think { from { box-shadow: 0 0 40px rgba(139, 92, 246, 0.5); } to { box-shadow: 0 0 110px rgba(34, 211, 238, 0.75); } }
 @keyframes orb-talk { to { box-shadow: 0 0 100px rgba(196, 181, 253, 0.85), 0 0 200px rgba(34, 211, 238, 0.4); } }
 
 .voice-phase {
@@ -533,3 +533,19 @@
   font-size: 12px;
 }
 .chat-autoread.on { color: var(--cyan-300); border-color: rgba(34, 211, 238, 0.4); }
+
+/* The chosen character's face inside the voice orb; its mouth moves while it speaks. */
+.voice-face {
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  overflow: hidden;
+  aspect-ratio: auto;
+  background: #05060f;
+}
+.voice-face .avatar-img { border-radius: 0; }
+.voice-face .avatar-img:not(.avatar-jaw) { -webkit-mask: none; mask: none; }
+.voice-face .avatar-face { animation: none; }
+.voice-level { width: 220px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-top: 18px; }
+.voice-level i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); transition: width 0.06s linear; }
+.voice-face .avatar-face { transform: scale(1.5); transform-origin: 50% 36%; }

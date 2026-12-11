@@ -5,7 +5,7 @@ import time
 from datetime import datetime
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from app.agents.registry import list_agents
 from app.ai.ollama_client import ollama_status
@@ -113,6 +113,54 @@ def get_settings(request: Request) -> dict:
 @router.put("/settings")
 def put_settings(request: Request, body: UserSettingsUpdate) -> dict:
     return request.app.state.settings_store.update(body)
+
+
+# ---------- Profile picture: a photo the user picks, kept only on this PC (data/profile/) ----------
+
+PHOTO_MAX = 5 * 1024 * 1024
+PHOTO_TYPES = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp"}
+
+
+def _photo_path(request: Request):
+    return request.app.state.config.data_dir / "profile" / "photo.bin"
+
+
+def _photo_type(data: bytes) -> str | None:
+    for magic, mime in PHOTO_TYPES.items():
+        if data.startswith(magic) and (mime != "image/webp" or data[8:12] == b"WEBP"):
+            return mime
+    return None
+
+
+@router.get("/profile/photo")
+def get_profile_photo(request: Request) -> Response:
+    path = _photo_path(request)
+    if not path.exists():
+        raise HTTPException(404, "No profile photo")
+    data = path.read_bytes()
+    return Response(data, media_type=_photo_type(data) or "application/octet-stream",
+                    headers={"Cache-Control": "no-cache"})
+
+
+@router.put("/profile/photo")
+async def put_profile_photo(request: Request) -> dict:
+    data = await request.body()
+    if len(data) > PHOTO_MAX:
+        raise HTTPException(413, "The picture is too big (5 MB max).")
+    if not _photo_type(data):
+        raise HTTPException(400, "Use a PNG, JPG or WebP picture.")
+    path = _photo_path(request)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    request.app.state.db.audit("user", "profile.photo.set", f"{len(data)} bytes")
+    return request.app.state.settings_store.update(UserSettingsUpdate(avatar="photo"))
+
+
+@router.delete("/profile/photo")
+def delete_profile_photo(request: Request) -> dict:
+    _photo_path(request).unlink(missing_ok=True)
+    request.app.state.db.audit("user", "profile.photo.remove", "")
+    return request.app.state.settings_store.update(UserSettingsUpdate(avatar=""))
 
 
 @router.get("/memory/stats")

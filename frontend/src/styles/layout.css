@@ -593,3 +593,38 @@ kbd {
   max-width: none;
   margin-inline: auto;
 }
+
+/* ---------- Profile picture + app icon ---------- */
+.brand-logo { overflow: hidden; }
+.brand-logo img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.avatar-pick { position: relative; flex: none; border-radius: 50%; cursor: pointer; }
+.avatar-pick .avatar { transition: filter 0.15s; }
+.avatar-pick:hover .avatar { filter: brightness(1.15); }
+.avatar-cam {
+  position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--violet-500, #8b5cf6); color: #fff;
+  border: 2px solid #0b0c22; opacity: 0; transition: opacity 0.15s;
+}
+.avatar-pick:hover .avatar-cam, .avatar-pick:focus-visible .avatar-cam { opacity: 1; }
+.avatar--pic { overflow: hidden; padding: 0; }
+.avatar--pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.profile-text { text-align: left; cursor: pointer; }
+.pic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin-top: 16px; }
+.pic-opt {
+  position: relative; display: grid; justify-items: center; gap: 8px; padding: 14px 8px 10px;
+  border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); cursor: pointer;
+}
+.pic-opt:hover { border-color: var(--border-strong); }
+.pic-opt.is-on { border-color: var(--violet-300, #c4b5fd); box-shadow: 0 0 18px rgba(139, 92, 246, 0.45); }
+.pic-opt small { color: var(--text-2); font-weight: 600; }
+.pic-big { width: 72px !important; height: 72px !important; font-size: 22px; }
+.pic-add { background: var(--surface-2, rgba(255,255,255,0.06)) !important; color: var(--text-2); }
+.pic-check { position: absolute; top: 8px; right: 8px; color: var(--violet-300, #c4b5fd); }
+.icon-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.icon-opt {
+  position: relative; width: 64px; height: 64px; border-radius: 16px; overflow: hidden; cursor: pointer;
+  border: 2px solid transparent; padding: 0;
+}
+.icon-opt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.icon-opt.is-on { border-color: var(--violet-300, #c4b5fd); box-shadow: 0 0 16px rgba(139, 92, 246, 0.6); }
+.icon-opt:hover { border-color: var(--border-strong); }

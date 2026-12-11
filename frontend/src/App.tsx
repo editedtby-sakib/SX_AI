@@ -7,6 +7,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { AgentsPage, BrainPage, ComingSoon, SystemMonitor, TaskManager, VoicePage } from "./pages/Pages";
 import { SettingsPage } from "./pages/Settings";
 import { ChatPage } from "./pages/Chat";
+import { VoiceMode } from "./components/chat/VoiceMode";
 
 function CurrentPage() {
   const { page } = useApp();
@@ -24,7 +25,7 @@ function CurrentPage() {
 }
 
 function Shell() {
-  const { settings, page } = useApp();
+  const { settings, page, voiceOpen, setVoiceOpen, bumpData } = useApp();
   return (
     <div className={`app${settings?.sidebar_collapsed ? " app--compact" : ""}`}>
       <Sidebar />
@@ -36,6 +37,7 @@ function Shell() {
       </div>
       <CommandPalette />
       <Toasts />
+      {voiceOpen && <VoiceMode conversationId={null} model={null} onClose={() => { setVoiceOpen(false); bumpData(); }} />}
     </div>
   );
 }

@@ -226,3 +226,16 @@ def test_phone_pairing_code(client):
     assert phone.get("/api/phone/hello", headers={"X-SX-Token": token}).status_code == 200
     assert phone.post("/api/phone/claim", json={"code": code}).status_code == 410  # single use
     client.post("/api/phone/revoke")
+
+def test_profile_photo_and_app_icon(client):
+    """Profile picture: only real pictures accepted, stored locally, removable. App icon: only known ids."""
+    assert client.put("/api/settings", json={"app_icon": "lisa"}).json()["app_icon"] == "lisa"
+    assert client.put("/api/settings", json={"app_icon": "not-an-icon"}).status_code == 422
+    assert client.put("/api/profile/photo", content=b"<script>alert(1)</script>").status_code == 400
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+    assert client.put("/api/profile/photo", content=png).json()["avatar"] == "photo"
+    r = client.get("/api/profile/photo")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.delete("/api/profile/photo").json()["avatar"] == ""
+    assert client.get("/api/profile/photo").status_code == 404
+    assert client.put("/api/settings", json={"avatar": "eva"}).json()["avatar"] == "eva"

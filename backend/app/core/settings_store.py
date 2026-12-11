@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 from app.database.db import Database
 
 CharacterId = Literal["sx-core", "lisa", "aaron", "nexus", "eva", "buddy"]
+AppIconId = Literal["sx-ai", "lisa", "aaron", "nexus", "eva", "buddy"]
+#: Profile picture: "" = initials, a character id, or "photo" (an image the user chose, kept in data/).
+AvatarId = Literal["", "sx-core", "lisa", "aaron", "nexus", "eva", "buddy", "photo"]
 
 
 class UserSettings(BaseModel):
@@ -26,6 +29,8 @@ class UserSettings(BaseModel):
     tts_pitch: float = Field(default=1.0, ge=0.0, le=2.0)
     notifications_enabled: bool = True
     ui_scale: float = Field(default=0.0, ge=0.0, le=2.0)  # 0 = automatic (fits the monitor)
+    app_icon: AppIconId = "sx-ai"
+    avatar: AvatarId = ""
 
 
 class UserSettingsUpdate(BaseModel):
@@ -46,6 +51,8 @@ class UserSettingsUpdate(BaseModel):
     tts_pitch: float | None = Field(default=None, ge=0.0, le=2.0)
     notifications_enabled: bool | None = None
     ui_scale: float | None = Field(default=None, ge=0.0, le=2.0)
+    app_icon: AppIconId | None = None
+    avatar: AvatarId | None = None
 
 
 class SettingsStore:

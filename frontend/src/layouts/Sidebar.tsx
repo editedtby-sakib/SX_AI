@@ -1,18 +1,21 @@
-import { ChevronsLeft, ChevronsRight, Infinity as InfinityIcon } from "lucide-react";
+import { useState } from "react";
+import { Camera, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { PAGES } from "../data/navigation";
 import { useApp } from "../state/AppContext";
-import { initials } from "../services/format";
+import { appIconSrc } from "../data/characters";
+import { Avatar, ProfilePictureModal } from "../components/settings/ProfilePicture";
 
 export function Sidebar() {
   const { page, navigate, settings, updateSettings, backendOnline } = useApp();
   const compact = settings?.sidebar_collapsed ?? false;
   const name = settings?.display_name?.trim() || "";
+  const [picOpen, setPicOpen] = useState(false);
 
   return (
     <aside className={`sidebar${compact ? " sidebar--compact" : ""}`} aria-label="Main navigation">
       <div className="brand">
         <div className="brand-logo">
-          <InfinityIcon size={26} strokeWidth={2.4} />
+          <img src={appIconSrc(settings?.app_icon)} alt="" />
         </div>
         {!compact && (
           <div className="brand-text">
@@ -43,17 +46,22 @@ export function Sidebar() {
         {compact ? <ChevronsRight size={18} /> : <><ChevronsLeft size={18} /> <span>Collapse</span></>}
       </button>
 
-      <button className="profile" onClick={() => navigate("settings")} aria-label="Profile and settings">
-        <div className="avatar">{initials(name)}</div>
+      <div className="profile">
+        <button className="avatar-pick" onClick={() => setPicOpen(true)} aria-label="Change profile picture"
+          data-tip="Change profile picture">
+          <Avatar settings={settings} />
+          <span className="avatar-cam" aria-hidden="true"><Camera size={12} /></span>
+        </button>
         {!compact && (
-          <div className="profile-text">
+          <button className="profile-text" onClick={() => navigate("settings")} aria-label="Profile and settings">
             <strong>{name || "Set your name"}</strong>
             <span>{settings?.owner_title || "System Owner"}</span>
-          </div>
+          </button>
         )}
         <span className={`dot ${backendOnline ? "dot--ok" : "dot--danger"}`}
           title={backendOnline ? "Backend online" : "Backend offline"} />
-      </button>
+      </div>
+      <ProfilePictureModal open={picOpen} onClose={() => setPicOpen(false)} />
     </aside>
   );
 }

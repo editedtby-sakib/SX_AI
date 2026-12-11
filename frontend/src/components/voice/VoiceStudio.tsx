@@ -129,7 +129,7 @@ function Planned({ title, text, phase }: { title: string; text: string; phase: n
 }
 
 export function VoiceStudio({ large }: { large?: boolean }) {
-  const { settings, updateSettings, toast, navigate, setVoiceState } = useApp();
+  const { settings, updateSettings, toast, navigate, setVoiceState, setVoiceOpen } = useApp();
   const voices = useLocalVoices();
   const [tab, setTab] = useState<Tab>("tts");
   const [filter, setFilter] = useState<"all" | "en" | "bn" | "other">("all");
@@ -217,7 +217,7 @@ export function VoiceStudio({ large }: { large?: boolean }) {
             {supported && shown.length === 0 && (
               <li className="voice-empty">
                 {voices.length === 0 ? "No local voices found on this PC." :
-                  filter === "bn" ? "No Bengali voice is installed in Windows. Bengali voices will be tested in Phase 6." :
+                  filter === "bn" ? "Windows has no Bengali voice, so SX AI reads Bangla with its own offline Bangla voice." :
                   "No voices in this group."}
               </li>
             )}
@@ -274,7 +274,10 @@ export function VoiceStudio({ large }: { large?: boolean }) {
             </button>
           </div>
           <MicTest />
-          <p className="vs-note">Wake word “Hey SX”, speech recognition (Bengali + English) and natural local voices arrive in Phase 6.</p>
+          <button className="btn btn--primary btn--lg vs-talk" onClick={() => setVoiceOpen(true)}>
+            <Mic size={18} /> Talk to SX AI
+          </button>
+          <p className="vs-note">Speak Bangla or English and SX AI answers out loud. Bangla replies use SX AI's own offline Bangla voice.</p>
         </div>
       )}
       {tab === "clone" && (

@@ -7,6 +7,7 @@ import {
 import type { Agent } from "../../services/api";
 import { useApp } from "../../state/AppContext";
 import { CHARACTER_BY_ID } from "../../data/characters";
+import { TalkingFace } from "../ui/TalkingFace";
 import { greeting } from "../../services/format";
 import { useClock } from "../../hooks/usePolling";
 import { Bar, Modal } from "../ui";
@@ -164,8 +165,8 @@ export function AgentOrbit({ agents }: { agents: Agent[] }) {
     if (voiceState === "speaking") return stopSpeaking();
     const who = settings?.display_name?.trim().split(/\s+/).pop();
     const ok = speak(
-      `Hello${who ? ` ${who}` : ""}! I am ${displayName}, your personal AI assistant. ` +
-      "My voice works offline on your computer. Soon you will be able to talk with me.",
+      `হ্যালো${who ? ` ${who}` : ""}! আমি ${displayName}, আপনার নিজের এআই সহকারী। ` +
+      "আমার সাথে কথা বলতে মাইক বাটনে চাপুন।",
     );
     if (!ok) toast("No local voice is available on this PC.", "warn");
   };
@@ -183,7 +184,7 @@ export function AgentOrbit({ agents }: { agents: Agent[] }) {
         <button className="avatar-btn" onClick={sayHello}
           aria-label={voiceState === "speaking" ? "Stop speaking" : `Hear ${displayName} speak`}
           data-tip={voiceState === "speaking" ? "Click to stop" : "Click to hear my voice"}>
-          <img key={character.id} className="avatar-img" src={character.hero} alt={`${character.name} avatar`} />
+          <TalkingFace key={character.id} character={character} />
         </button>
         <div className="avatar-plate">
           <div className="display"><InfinityIcon size={30} strokeWidth={2.6} /> {displayName}</div>

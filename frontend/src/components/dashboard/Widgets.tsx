@@ -70,7 +70,7 @@ export function DateWeather() {
 /* ---------------- Command input ---------------- */
 
 export function CommandInput() {
-  const { navigate, toast, bumpData, openChat } = useApp();
+  const { navigate, toast, bumpData, openChat, setVoiceOpen } = useApp();
   const [text, setText] = useState("");
 
   const submit = async (e: FormEvent) => {
@@ -104,20 +104,8 @@ export function CommandInput() {
       <button type="button" className="icon-btn" disabled data-tip="File attachments arrive with the Files phase">
         <Paperclip size={18} />
       </button>
-      <button type="button" className="icon-btn" data-tip="Voice commands arrive in Phase 6 — click to check your microphone"
-        onClick={async () => {
-          try {
-            const a = await api.audio();
-            if (a.supported && a.active_inputs === 0) {
-              toast("Windows cannot find any microphone, so nothing can hear you yet. Open Voice Studio for how to connect it.", "warn");
-            } else {
-              toast("A microphone is connected. Talking to SX AI arrives in Phase 6 — test the mic in Voice Studio now.", "info");
-            }
-          } catch {
-            toast("Could not check the microphone.", "error");
-          }
-          navigate("voice");
-        }}>
+      <button type="button" className="icon-btn" data-tip="Talk to SX AI (voice)" aria-label="Talk to SX AI"
+        onClick={() => setVoiceOpen(true)}>
         <AudioLines size={19} />
       </button>
       <button type="submit" className="icon-btn icon-btn--filled ci-send" aria-label="Send" disabled={!text.trim()}>
