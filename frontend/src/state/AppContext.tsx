@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { api } from "../services/api";
 import type { AiStatus, Health, UserSettings } from "../services/api";
 import { usePolling } from "../hooks/usePolling";
+import { computeUiScale } from "../services/desktop";
 import { PAGE_BY_ID } from "../data/navigation";
 import type { PageId } from "../data/navigation";
 
@@ -70,6 +71,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [dataVersion, setDataVersion] = useState(0);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [chatDraft, setChatDraft] = useState<{ text: string; send: boolean } | null>(null);
+
+  // Interface size: automatic on big monitors, or the size chosen in Settings → Appearance.
+  const uiScaleSetting = settings?.ui_scale ?? 0;
+  useEffect(() => {
+    const apply = () => { document.documentElement.style.zoom = String(computeUiScale(uiScaleSetting)); };
+    apply();
+    window.addEventListener("resize", apply);
+    return () => window.removeEventListener("resize", apply);
+  }, [uiScaleSetting]);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());

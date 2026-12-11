@@ -120,9 +120,20 @@ def main() -> None:
         pid_file.write_text(str(os.getpid()), encoding="ascii")
         log.info("Desktop app started the backend at %s", url)
 
+    class DesktopApi:
+        """Functions the SX AI page may call in the desktop window (window.pywebview.api)."""
+
+        def __init__(self) -> None:
+            self._full = False
+
+        def toggle_fullscreen(self) -> bool:
+            window.toggle_fullscreen()
+            self._full = not self._full
+            return self._full
+
     window = webview.create_window(
         TITLE, url, width=1600, height=940, min_size=(1100, 680),
-        background_color="#05060f", text_select=True,
+        background_color="#05060f", text_select=True, js_api=DesktopApi(),
     )
 
     def on_shown() -> None:

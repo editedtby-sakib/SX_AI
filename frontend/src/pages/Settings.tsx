@@ -124,6 +124,15 @@ export function SettingsPage() {
               <Row title="Compact sidebar" hint="Show icons only.">
                 <Toggle label="Compact sidebar" checked={settings.sidebar_collapsed} onChange={(v) => set({ sidebar_collapsed: v })} />
               </Row>
+              <Row title="Interface size" hint="Auto makes everything bigger on large monitors so it fills the screen.">
+                <select className="select" value={String(settings.ui_scale)} onChange={(e) => set({ ui_scale: Number(e.target.value) })}>
+                  <option value="0">Auto (fit my monitor)</option>
+                  {[1, 1.25, 1.5, 1.75].map((v) => <option key={v} value={String(v)}>{Math.round(v * 100)}%</option>)}
+                </select>
+              </Row>
+              <Row title="Full screen" hint="Hide the title bar and taskbar. Press F11 again to leave.">
+                <span className="chip">F11</span>
+              </Row>
               <Row title="Theme" hint="SX AI Midnight Neon (default). More themes later."><span className="chip">Midnight Neon</span></Row>
             </>
           )}

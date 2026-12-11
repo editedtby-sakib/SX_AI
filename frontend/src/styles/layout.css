@@ -584,10 +584,10 @@ kbd {
   }
 }
 
-/* Ultrawide monitors (e.g. 5120 x 1440): keep the layout at a comfortable width, centered. */
+/* Ultrawide monitors (e.g. 5120 x 1440): the UI is scaled up (see uiScale) and may use up to 2600 CSS px. */
 .topbar,
 .main-scroll > * {
   width: 100%;
-  max-width: 1900px;
+  max-width: 2600px;
   margin-inline: auto;
 }

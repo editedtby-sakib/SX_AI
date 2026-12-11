@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Bell, Cloud, Cpu, Maximize2, Minimize2, Monitor, RotateCw, Search } from "lucide-react";
 import { useApp } from "../state/AppContext";
+import { toggleFullscreen } from "../services/desktop";
 
 export function TopBar() {
   const { ai, backendOnline, setPaletteOpen, refreshAi, bumpData, toast } = useApp();
@@ -8,8 +9,13 @@ export function TopBar() {
 
   useEffect(() => {
     const onFs = () => setFullscreen(!!document.fullscreenElement);
+    // F11 = full screen, in the desktop app and in the browser.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F11") { e.preventDefault(); void toggleFullscreen().then(setFullscreen); }
+    };
     document.addEventListener("fullscreenchange", onFs);
-    return () => document.removeEventListener("fullscreenchange", onFs);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("fullscreenchange", onFs); window.removeEventListener("keydown", onKey); };
   }, []);
 
   const local = ai?.local;
@@ -57,8 +63,8 @@ export function TopBar() {
       <div className="topbar-actions">
         <NotificationBell />
         <button className="icon-btn" aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-          data-tip={fullscreen ? "Exit full screen" : "Full screen"} data-tip-pos="bottom"
-          onClick={() => (fullscreen ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>
+          data-tip={fullscreen ? "Exit full screen (F11)" : "Full screen (F11)"} data-tip-pos="bottom"
+          onClick={() => { void toggleFullscreen().then(setFullscreen); }}>
           {fullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
         </button>
       </div>

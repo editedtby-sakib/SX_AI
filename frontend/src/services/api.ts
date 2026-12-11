@@ -141,6 +141,8 @@ export interface UserSettings {
   tts_rate: number;
   tts_pitch: number;
   notifications_enabled: boolean;
+  /** 0 = automatic: scales the interface to fit big monitors. */
+  ui_scale: number;
 }
 
 export interface MemoryStats {

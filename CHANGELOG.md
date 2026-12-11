@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 — 2026-12-11
+
+### Added
+- Interface size for big monitors: Auto (default) scales the UI to the screen height, so on a 5120x1440 monitor the dashboard fills the screen without scrolling. Manual 100–175% in Settings → Appearance.
+- Real full screen in the desktop app (top-bar button or F11) — the window itself goes full screen, not just the page.
+
 ## 0.4.1 — 2026-12-11
 
 ### Fixed

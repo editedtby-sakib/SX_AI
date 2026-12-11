@@ -25,6 +25,7 @@ class UserSettings(BaseModel):
     tts_rate: float = Field(default=1.0, ge=0.5, le=2.0)
     tts_pitch: float = Field(default=1.0, ge=0.0, le=2.0)
     notifications_enabled: bool = True
+    ui_scale: float = Field(default=0.0, ge=0.0, le=2.0)  # 0 = automatic (fits the monitor)
 
 
 class UserSettingsUpdate(BaseModel):
@@ -44,6 +45,7 @@ class UserSettingsUpdate(BaseModel):
     tts_rate: float | None = Field(default=None, ge=0.5, le=2.0)
     tts_pitch: float | None = Field(default=None, ge=0.0, le=2.0)
     notifications_enabled: bool | None = None
+    ui_scale: float | None = Field(default=None, ge=0.0, le=2.0)
 
 
 class SettingsStore:
