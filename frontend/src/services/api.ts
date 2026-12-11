@@ -87,6 +87,13 @@ export interface ChatMessage {
   actions?: AgentAction[];
 }
 
+export interface MemoryItem { id: number; category: string; title: string; content: string; source: string; created_at: string; updated_at: string }
+export type CardStatus = "todo" | "doing" | "done";
+export interface ProjectCard { id: number; project_id: number; title: string; status: CardStatus; due_date: string | null }
+export interface Project { id: number; name: string; notes: string; deadline: string | null; archived: number; created_at: string; cards: ProjectCard[] }
+export interface FoundFile { id: string; name: string; folder: string }
+export interface FileText { id: string; name: string; folder: string; size: number; text: string; truncated: boolean; chars: number }
+
 /** One thing the PC Control Agent did, refused, or is waiting for you to approve. */
 export interface AgentAction {
   kind: "agent";
@@ -113,6 +120,9 @@ export type ChatEvent =
   /** Something SX AI did for you (for now: added a task). */
   | { type: "action"; kind: "task.add"; title: string; time: string | null; task_id: number }
   | ({ type: "action" } & AgentAction)
+  | { type: "action"; kind: "memory.add"; title: string; category: string }
+  | { type: "action"; kind: "project.add"; title: string; project_id: number }
+  | { type: "action"; kind: "navigate"; page: string }
   | { type: "done"; message_id: number | null; stats: { tokens?: number; tokens_per_second?: number | null; total_seconds?: number } }
   | { type: "error"; message: string };
 
@@ -309,9 +319,25 @@ export const api = {
   phoneRevoke: () => request<PhoneStatus>("/api/phone/revoke", { method: "POST" }),
   phoneCert: () => request<{ url: string; qr_svg: string; fingerprint: string | null }>("/api/phone/cert"),
   phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId; full_control: boolean; https_port: number | null }>("/api/phone/hello"),
+  memory: (q = "", category = "") => request<{ items: MemoryItem[]; categories: string[] }>(`/api/memory?q=${encodeURIComponent(q)}&category=${category}`),
+  addMemory: (m: { category: string; title: string; content: string }) => request<MemoryItem>("/api/memory", { method: "POST", body: JSON.stringify(m) }),
+  updateMemory: (id: number, m: Partial<{ category: string; title: string; content: string }>) => request<MemoryItem>(`/api/memory/${id}`, { method: "PATCH", body: JSON.stringify(m) }),
+  deleteMemory: (id: number) => request<void>(`/api/memory/${id}`, { method: "DELETE" }),
+  importMemory: (items: unknown[]) => request<{ added: number }>("/api/memory/import", { method: "POST", body: JSON.stringify({ items }) }),
+  exportMemory: () => request<{ items: unknown[] }>("/api/memory/export"),
+  projects: () => request<{ projects: Project[] }>("/api/projects"),
+  addProject: (p: { name: string; notes?: string; deadline?: string | null }) => request<Project>("/api/projects", { method: "POST", body: JSON.stringify(p) }),
+  updateProject: (id: number, p: Partial<{ name: string; notes: string; deadline: string | null; archived: boolean }>) => request<Project>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(p) }),
+  deleteProject: (id: number) => request<void>(`/api/projects/${id}`, { method: "DELETE" }),
+  addCard: (pid: number, c: { title: string; status?: CardStatus; due_date?: string | null }) => request<Project>(`/api/projects/${pid}/cards`, { method: "POST", body: JSON.stringify(c) }),
+  updateCard: (id: number, c: Partial<{ title: string; status: CardStatus; due_date: string | null }>) => request<Project>(`/api/projects/cards/${id}`, { method: "PATCH", body: JSON.stringify(c) }),
+  deleteCard: (id: number) => request<Project>(`/api/projects/cards/${id}`, { method: "DELETE" }),
+  searchFiles: (q: string) => request<{ results: FoundFile[] }>(`/api/files/search?q=${encodeURIComponent(q)}`),
+  readFile: (id: string) => request<FileText>(`/api/files/read/${encodeURIComponent(id)}`),
   agentStatus: () => request<AgentStatus>("/api/agent/status"),
   agentDecide: (id: string, approve: boolean) => request<AgentAction>(`/api/agent/pending/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ approve }) }),
   agentOpenFile: (id: string) => request<AgentAction>("/api/agent/open-file", { method: "POST", body: JSON.stringify({ id }) }),
+  agentDo: (tool: "open_app" | "open_folder", arg: string) => request<AgentAction>("/api/agent/do", { method: "POST", body: JSON.stringify({ tool, arg }) }),
   agentStop: () => request<AgentStatus>("/api/agent/stop", { method: "POST" }),
   agentResume: () => request<AgentStatus>("/api/agent/resume", { method: "POST" }),
   agentMode: (mode: AgentStatus["mode"]) => request<AgentStatus>("/api/agent/mode", { method: "PUT", body: JSON.stringify({ mode }) }),
@@ -320,12 +346,37 @@ export const api = {
 };
 
 /** Streams a local AI reply. Calls onEvent for every event; resolves when the reply is finished. */
-export async function streamChat(
+/** The line shown under a reply for what the chat did (null for agent cards and page changes). */
+export function actionNote(ev: ChatEvent): string | null {
+  if (ev.type !== "action") return null;
+  if (ev.kind === "task.add") return `✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`;
+  if (ev.kind === "memory.add") return `✓ Remembered: ${ev.title}`;
+  if (ev.kind === "project.add") return `✓ Project: ${ev.title}`;
+  return null;
+}
+
+export function streamChat(
   body: { message: string; conversation_id?: number | null; model?: string | null; voice?: boolean },
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch("/api/chat", {
+  return streamNdjson("/api/chat", body, onEvent, signal);
+}
+
+export type StudioEvent = { type: "start"; model: string } | { type: "token"; text: string }
+  | { type: "error"; message: string } | { type: "done" };
+
+/** Runs one of the local AI tools (ideas, script, SRT fix, quiz, summary…) and streams the answer. */
+export function streamStudio(
+  body: { tool: string; text?: string; question?: string; file_id?: string; model?: string | null },
+  onEvent: (e: StudioEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  return streamNdjson("/api/studio/run", body, onEvent, signal);
+}
+
+async function streamNdjson<E>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal): Promise<void> {
+  const res = await fetch(path, {
     method: "POST",
     headers: authHeaders(true),
     body: JSON.stringify(body),
@@ -347,7 +398,7 @@ export async function streamChat(
     while ((nl = buffer.indexOf("\n")) >= 0) {
       const line = buffer.slice(0, nl).trim();
       buffer = buffer.slice(nl + 1);
-      if (line) onEvent(JSON.parse(line) as ChatEvent);
+      if (line) onEvent(JSON.parse(line) as E);
     }
   }
 }

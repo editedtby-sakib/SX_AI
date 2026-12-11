@@ -7,6 +7,7 @@ import { CommandPalette } from "./layouts/CommandPalette";
 import { Toasts } from "./components/ui";
 import { Dashboard } from "./pages/Dashboard";
 import { AgentsPage, BrainPage, ComingSoon, SystemMonitor, TaskManager, VoicePage } from "./pages/Pages";
+import { ComputerPage, CreativePage, FilesPage, LearningPage, MemoryPage, ProjectsPage, ToolsPage, VideoPage } from "./pages/Features";
 import { SettingsPage } from "./pages/Settings";
 import { ChatPage } from "./pages/Chat";
 import { VoiceMode } from "./components/chat/VoiceMode";
@@ -22,6 +23,14 @@ function CurrentPage() {
     case "agents": return <AgentsPage />;
     case "voice": return <VoicePage />;
     case "settings": return <SettingsPage />;
+    case "memory": return <MemoryPage />;
+    case "computer": return <ComputerPage />;
+    case "projects": return <ProjectsPage />;
+    case "files": return <FilesPage />;
+    case "creative": return <CreativePage />;
+    case "video": return <VideoPage />;
+    case "learning": return <LearningPage />;
+    case "tools": return <ToolsPage />;
     default: return <ComingSoon id={page} />;
   }
 }

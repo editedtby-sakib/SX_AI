@@ -4,7 +4,7 @@ import { Activity, AudioLines, LayoutGrid, CheckCircle2, Circle, ListChecks, Mes
 import { VoiceMode } from "../components/chat/VoiceMode";
 import { AgentCards } from "../components/agent/AgentCards";
 import App from "../App";
-import { api, ApiError, PHONE_TOKEN_KEY, speakBangla, streamChat } from "../services/api";
+import { actionNote, api, ApiError, PHONE_TOKEN_KEY, speakBangla, streamChat } from "../services/api";
 import type { ChatMessage, SystemSnapshot, Task } from "../services/api";
 import { bytes, todayIso } from "../services/format";
 import { CHARACTER_BY_ID } from "../data/characters";
@@ -159,6 +159,8 @@ export function PhoneApp() {
 /** One-time setup so the iPhone allows the microphone: install SX AI's certificate, then open the secure page.
  *  The page checks by itself whether the iPhone trusts the certificate yet (it tries to load a tiny public
  *  image from the secure address), so the secure link is only offered once it will open without a warning. */
+const ANDROID = /Android/i.test(navigator.userAgent);
+
 function TalkSetup({ onClose }: { onClose: () => void }) {
   const [port, setPort] = useState<number | null>(null);
   const [trusted, setTrusted] = useState<boolean | null>(null);
@@ -182,7 +184,9 @@ function TalkSetup({ onClose }: { onClose: () => void }) {
     return (
       <div className="ph-voicehelp" role="alert">
         <b>The microphone is not available</b>
-        <p>Allow the microphone for this page: iPhone Settings → Apps → Safari → Microphone → Allow, then try again.</p>
+        <p>{ANDROID
+          ? "Allow the microphone: tap the lock / settings icon left of the address → Permissions → Microphone → Allow, then try again."
+          : "Allow the microphone for this page: iPhone Settings → Apps → Safari → Microphone → Allow, then try again."}</p>
         <button className="ph-btn" onClick={onClose}>OK</button>
       </div>
     );
@@ -190,11 +194,21 @@ function TalkSetup({ onClose }: { onClose: () => void }) {
   return (
     <div className="ph-voicehelp" role="alert">
       <b>One-time setup for talking (2 minutes)</b>
-      <p>The iPhone only lets a page use the microphone on a secure link. Do this once:</p>
+      <p>The phone only lets a page use the microphone on a secure link. Do this once:</p>
       <div className={`ph-check ${trusted ? "ok" : ""}`}>
-        {trusted === null ? "Checking the iPhone…" : trusted ? "✓ The iPhone trusts SX AI. Tap the button below." : "✗ Not trusted yet — follow steps 1–3."}
+        {trusted === null ? "Checking the phone…" : trusted ? "✓ The phone trusts SX AI. Tap the button below." : "✗ Not trusted yet — follow steps 1–3."}
       </div>
-      {!trusted && (
+      {!trusted && ANDROID && (
+        <ol>
+          <li><a className="ph-btn ph-btn--link" href="/api/phone/ca.crt" download="SX-AI-Home-CA.crt">Get SX AI certificate</a>
+            <br />It is saved in <b>Downloads</b>. (If Chrome asks, tap <b>Download</b>.)</li>
+          <li>Open the phone <b>Settings</b> app and search for <b>“CA certificate”</b> (or: Security &amp; privacy → More
+            security settings → Encryption &amp; credentials → Install a certificate → <b>CA certificate</b>).
+            <br /><span className="ph-muted">Samsung: Settings → Security and privacy → Other security settings → Install from device storage → CA certificate.</span></li>
+          <li>Tap <b>Install anyway</b>, unlock, pick <b>SX-AI-Home-CA.crt</b> from Downloads. Then come back to Chrome.</li>
+        </ol>
+      )}
+      {!trusted && !ANDROID && (
         <ol>
           <li><a className="ph-btn ph-btn--link" href="/api/phone/ca.crt">Get SX AI certificate</a>
             <br />Tap <b>Allow</b>. When it says “Profile Downloaded”, tap <b>Close</b>.</li>
@@ -209,8 +223,11 @@ function TalkSetup({ onClose }: { onClose: () => void }) {
         ? <a className={`ph-btn ph-btn--link ph-btn--big ${trusted ? "" : "is-off"}`} href={trusted ? secure : undefined}
             aria-disabled={!trusted}>{trusted ? "Open secure SX AI" : "Open secure SX AI (after step 3)"}</a>
         : <p>The secure link is not running on the PC: restart SX AI on the PC.</p>}
-      <p className="ph-muted">On the secure page, tap Share → <b>Add to Home Screen</b> and remove the old SX AI icon,
-        so the Home Screen app can talk too. The certificate was made on your PC and only works for your home
+      <p className="ph-muted">{ANDROID
+        ? <>On the secure page, tap Chrome's ⋮ menu → <b>Add to Home screen</b> (or Install app) and remove the old SX AI icon,
+          so the Home screen app can talk too.</>
+        : <>On the secure page, tap Share → <b>Add to Home Screen</b> and remove the old SX AI icon,
+          so the Home Screen app can talk too.</>} The certificate was made on your PC and only works for your home
         network, never for real websites. Until then you can tap the 🎤 on the keyboard to dictate.</p>
       <button className="ph-btn ph-btn--ghost" onClick={onClose}>Later</button>
     </div>
@@ -277,8 +294,8 @@ function PhoneChat({ name, avatar, character }: { name: string; avatar: string; 
         } else if (ev.type === "action") {
           if (ev.kind === "agent") setMessages((m) => m.map((x) => (x.id === rid ? { ...x, actions: [...(x.actions ?? []), ev] } : x)));
           else {
-            const note = `\n\n✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`;
-            setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content + note } : x)));
+            const note = actionNote(ev);
+            if (note) setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: `${x.content}\n\n${note}` } : x)));
           }
         } else if (ev.type === "error") {
           setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content || `⚠ ${ev.message}` } : x)));

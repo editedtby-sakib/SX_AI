@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowRight, Calendar, CheckCircle2, Clock3, Cpu, Flag, HardDrive, ListTodo, Network, Plus, Server, Trash2 } from "lucide-react";
-import { api } from "../services/api";
+import { api, voiceStatus } from "../services/api";
+import type { VoiceStatus } from "../services/api";
 import type { Agent, Priority, Task } from "../services/api";
 import { bytes, clockTime, duration, pct, rate, todayIso } from "../services/format";
 import { usePolling } from "../hooks/usePolling";
@@ -11,7 +12,7 @@ import type { PageId } from "../data/navigation";
 import { AGENT_ICONS, AgentDetails } from "../components/dashboard/Hero";
 import { Bar, Empty, Modal, Ring } from "../components/ui";
 import { VoiceStudio } from "../components/voice/VoiceStudio";
-import { PcAgentPanel } from "../components/agent/AgentControl";
+import { PcAgentPanel, useAgentState } from "../components/agent/AgentControl";
 
 export function PageHead({ id, children }: { id: PageId; children?: React.ReactNode }) {
   const p = PAGE_BY_ID[id];
@@ -187,12 +188,17 @@ export function SystemMonitor() {
   const { data: procs } = usePolling(() => api.processes(12), 5000);
   const gpu = s?.gpus[0];
 
-  const services = [
+  const agent = useAgentState();
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  useEffect(() => { voiceStatus().then(setVoice).catch(() => setVoice(null)); }, []);
+  const services: { name: string; ok: boolean; text: string; planned?: boolean }[] = [
     { name: "SX AI backend", ok: backendOnline, text: backendOnline ? `Running · up ${duration(health?.uptime_seconds ?? 0)}` : "Offline" },
     { name: "Database (SQLite)", ok: health?.database === "ok", text: health?.database === "ok" ? "Healthy" : "Unknown" },
     { name: "Local AI (Ollama)", ok: !!ai?.local.running, text: ai?.local.running ? `v${ai.local.version} · ${ai.local.models.length} models · ${ai.local.loaded_models.length} loaded` : "Not running" },
-    { name: "Voice engine", ok: false, planned: true, text: "Not installed · Phase 6" },
-    { name: "Windows agent", ok: false, planned: true, text: "Not installed · Phase 5" },
+    { name: "Voice engine", ok: !!voice?.stt_ready, text: !voice ? "…" : voice.stt_ready
+      ? `Speech ${voice.stt_model ?? ""}${voice.stt_device ? ` on ${voice.stt_device.toUpperCase()}` : ""} · Bangla voice ${voice.tts_bn_ready ? "ready" : "off"}` : "Speech model not installed" },
+    { name: "PC Control Agent", ok: !!agent && !agent.stopped && agent.mode !== "off",
+      text: !agent ? "…" : agent.stopped ? "Stopped (Emergency Stop)" : agent.mode === "off" ? "Off" : `Ready · mode ${agent.mode}` },
   ];
 
   return (
@@ -253,7 +259,7 @@ export function SystemMonitor() {
 
       <section className="card" style={{ marginTop: 16 }}>
         <div className="card-head"><h2 className="card-title"><Cpu size={20} /> Top processes by memory</h2>
-          <span className="spacer" /><span className="muted" style={{ fontSize: 12 }}>Read-only · SX AI cannot stop processes until Phase 5 (with permission)</span></div>
+          <span className="spacer" /><span className="muted" style={{ fontSize: 12 }}>Read-only · SX AI never stops or closes programs</span></div>
         <table className="table">
           <thead><tr><th>Process</th><th className="num">PID</th><th className="num">Memory</th></tr></thead>
           <tbody>

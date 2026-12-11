@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, X } from "lucide-react";
-import { api, ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
+import { actionNote, api, ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
 import type { AgentAction } from "../../services/api";
 import { AgentCards } from "../agent/AgentCards";
 import type { CharacterId, VoiceStatus } from "../../services/api";
 import { useOptionalApp } from "../../state/AppContext";
+import type { PageId } from "../../data/navigation";
 import { CHARACTER_BY_ID } from "../../data/characters";
 import { TalkingFace } from "../ui/TalkingFace";
 
@@ -154,7 +155,9 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
         else if (ev.type === "token") { full += ev.text; setReply(full); }
         else if (ev.type === "action" && ev.kind === "agent") setActs((a) => [...a, ev]);
         else if (ev.type === "action") {
-          setDid((d) => `${d ? `${d} · ` : ""}✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`);
+          const note = actionNote(ev);
+          if (note) setDid((d) => `${d ? `${d} · ` : ""}${note}`);
+          if (ev.kind === "navigate") { const page = ev.page as PageId; setTimeout(() => app?.navigate(page), 2500); }
           app?.bumpData();
         }
         else if (ev.type === "error") throw new ApiError(500, ev.message);

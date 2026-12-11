@@ -12,6 +12,7 @@ import "./styles/dashboard.css";
 import "./styles/pages.css";
 import "./styles/chat.css";
 import "./styles/phone.css";
+import "./styles/features.css";
 import App from "./App";
 import { PhoneApp } from "./phone/PhoneApp";
 

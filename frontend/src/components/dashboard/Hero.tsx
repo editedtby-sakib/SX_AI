@@ -50,7 +50,7 @@ export function BrainCore() {
       tip: ollamaReady ? `Local model ${ai?.active_model} powers AI Chat, fully offline.` : "Start Ollama to enable local reasoning." },
     { label: "Planning", ready: false, value: "Phase 8", tip: "Multi-step planning by the Master Agent." },
     { label: "Memory", ready: health?.database === "ok", value: health?.database === "ok" ? "DB ready" : "…",
-      tip: "Local SQLite database is ready. Memory features arrive in Phase 4." },
+      tip: "Your private memory on this PC. Say “মনে রাখো …” in chat to save something." },
     { label: "Tools", ready: toolsOn, value: !agent ? "…" : agent.stopped ? "Stopped" : agent.mode === "off" ? "Off" : "Ready",
       tip: "PC Control Agent: open apps and folders, find files, open websites (with your approval)." },
     { label: "Agents", ready: false, value: "Phase 8", tip: "Specialist agents coordinated by the Master Agent." },

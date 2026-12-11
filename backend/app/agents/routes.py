@@ -42,6 +42,19 @@ def open_file(request: Request, body: OpenFile) -> dict:
     return pc_control.request(request.app.state.db, "open_file", body.id, actor="user")
 
 
+class Do(BaseModel):
+    tool: str
+    arg: str
+
+
+@router.post("/do")
+def do(request: Request, body: Do) -> dict:
+    """A button you pressed (Computer Control page): open an app or a folder. Same checks as for the AI."""
+    if body.tool not in ("open_app", "open_folder"):
+        raise HTTPException(422, "Only apps and folders can be opened from here.")
+    return pc_control.request(request.app.state.db, body.tool, body.arg[:200], actor="user")
+
+
 @router.post("/stop")
 def stop(request: Request) -> dict:
     pc_control.emergency_stop(request.app.state.db)

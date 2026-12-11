@@ -333,3 +333,44 @@ def test_pc_control_agent_safety(client, monkeypatch):
     client.put("/api/agent/mode", json={"mode": "normal"})
     assert pc.strip_tags("Opening.\n[[DO: open_app | Notepad]]") == "Opening."
     assert any(e["action"] == "agent.emergency_stop" for e in client.get("/api/audit").json()["entries"])
+
+
+def test_memory_projects_files_and_chat_actions(client, tmp_path):
+    from app.agents import pc_control as pc
+    from app.ai.actions import run_actions, strip_tags
+
+    db = client.app.state.db
+    # Memory: add, search, edit, delete, export/import
+    m = client.post("/api/memory", json={"category": "work", "title": "Channel name is SX Studio"}).json()
+    assert client.get("/api/memory?q=SX%20Studio").json()["items"][0]["id"] == m["id"]
+    assert client.patch(f"/api/memory/{m['id']}", json={"content": "YouTube"}).json()["content"] == "YouTube"
+    assert client.post("/api/memory", json={"category": "bad", "title": "x"}).status_code == 422
+    exported = client.get("/api/memory/export").json()["items"]
+    assert client.post("/api/memory/import", json={"items": exported}).json()["added"] == 0  # no duplicates
+    assert client.delete(f"/api/memory/{m['id']}").status_code == 204
+    # Projects board
+    p = client.post("/api/projects", json={"name": "Eid video", "deadline": "2027-03-01"}).json()
+    p = client.post(f"/api/projects/{p['id']}/cards", json={"title": "Record voice-over"}).json()
+    card = p["cards"][0]
+    assert client.patch(f"/api/projects/cards/{card['id']}", json={"status": "done"}).json()["cards"][0]["status"] == "done"
+    assert client.post("/api/projects", json={"name": "x", "deadline": "tomorrow"}).status_code == 422
+    assert client.delete(f"/api/projects/{p['id']}").status_code == 204
+    # Files: only files from a search can be read; DOCX text comes out
+    import zipfile
+    doc = tmp_path / "plan.docx"
+    with zipfile.ZipFile(doc, "w") as z:
+        z.writestr("word/document.xml", "<w:document><w:p><w:t>Hello</w:t></w:p><w:p><w:t>World &amp; more</w:t></w:p></w:document>")
+    pc._found["testdoc"] = doc
+    body = client.get("/api/files/read/testdoc").json()
+    assert body["text"] == "Hello\nWorld & more"
+    assert client.get("/api/files/read/unknown").status_code == 404
+    assert client.post("/api/studio/run", json={"tool": "run_shell", "text": "x"}).status_code == 422
+    # Chat tags: remember, project, open a page; tags never shown
+    reply = ("ঠিক আছে।\n[[REMEMBER: personal | আমার প্রিয় রং নীল]]\n[[PROJECT: Wedding film]]\n[[GO: memory]]\n[[GO: hacker]]")
+    acts = run_actions(db, reply)
+    kinds = [a["kind"] for a in acts]
+    assert kinds == ["memory.add", "project.add", "navigate"] and acts[2]["page"] == "memory"
+    assert strip_tags(reply) == "ঠিক আছে।"
+    assert any(i["content"] == "আমার প্রিয় রং নীল" for i in client.get("/api/memory").json()["items"])
+    # A pressed button may open apps/folders only
+    assert client.post("/api/agent/do", json={"tool": "open_website", "arg": "https://x.com"}).status_code == 422

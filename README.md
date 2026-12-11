@@ -5,7 +5,7 @@ it works without internet, without any API key and without any subscription. You
 
 > SX AI is a separate project from **SX Studio** (the Premiere Pro extension). They share nothing.
 
-**Current version: 0.10.0 (first working AI agent: PC Control Agent; fast GPU speech recognition).** See [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current version: 0.11.0 (8 more pages work: Memory, Computer Control, Projects, Files, Creative Studio, Video Editing, Learning, Tools; Android phones).** See [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Quick start
 

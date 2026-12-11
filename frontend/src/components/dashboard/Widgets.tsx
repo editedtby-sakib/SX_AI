@@ -288,7 +288,7 @@ export function MemoryKnowledge() {
           );
         })}
       </div>
-      <p className="memory-foot">{stats ? `${stats.total} memories saved · ` : ""}Saving memories arrives in Phase {stats?.feature_phase ?? 4}</p>
+      <p className="memory-foot">{stats ? `${stats.total} memories saved · ` : ""}Say “মনে রাখো …” in chat to save one</p>
     </section>
   );
 }

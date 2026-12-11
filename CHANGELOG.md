@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.0 — 2026-12-11
+
+### Added
+- **Memory**: save, search, edit, delete, export and import. Say "মনে রাখো …" in chat or by voice and SX AI saves it and uses it in later answers.
+- **Computer Control**: buttons to open folders and apps, any app by name, what uses the most memory, and the PC Control Agent panel.
+- **Projects**: projects with a To do / Doing / Done board, deadline, progress and notes. "নতুন প্রজেক্ট বানাও: …" in chat creates one.
+- **Files**: search your folders and read TXT, SRT, CSV, PDF, DOCX, PPTX and XLSX; summarise or ask questions with the local AI; open in its app. Read-only.
+- **Creative Studio**: content ideas, video scripts, titles & thumbnail ideas, captions & hashtags.
+- **Video Editing Assistant**: fix subtitles (SRT, timings kept), B-roll ideas, Premiere Pro export settings, editing checklist, open Premiere Pro.
+- **Learning Assistant**: English / Hindi / Arabic vocabulary, sentence checking, quizzes and translation, explained in Bangla.
+- **Tools**: timecode ⇄ frames, export file size, aspect-ratio size, text tools, AI rewrite / translate.
+- **Open pages by voice or chat**: "মেমরি পেজ খোলো" opens that page.
+- **Android phones**: the phone app works in Chrome on Android, with Android steps for the microphone certificate and "Add to Home screen".
+- System Monitor and the Dashboard show the real voice engine and PC Control Agent state instead of "Phase" labels.
+- New free dependency: `pypdf` (BSD-3-Clause) to read PDF text.
+
 ## 0.10.0 — 2026-12-11
 
 ### Added

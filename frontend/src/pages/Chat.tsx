@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { AudioLines, Bot, Cpu, MessageSquarePlus, Power, Search, Send, Square, Trash2, Volume2 } from "lucide-react";
 import { VoiceMode } from "../components/chat/VoiceMode";
-import { api, ApiError, streamChat } from "../services/api";
+import { actionNote, api, ApiError, streamChat } from "../services/api";
 import { AgentCards } from "../components/agent/AgentCards";
+import type { PageId } from "../data/navigation";
 import type { ChatMessage, Conversation } from "../services/api";
 import { bytes } from "../services/format";
 import { useApp } from "../state/AppContext";
@@ -28,7 +29,7 @@ function localTime(utc: string): string {
 }
 
 export function ChatPage() {
-  const { ai, settings, refreshAi, toast, speak, stopSpeaking, voiceState, chatDraft, clearChatDraft } = useApp();
+  const { ai, settings, refreshAi, toast, speak, stopSpeaking, voiceState, chatDraft, clearChatDraft, navigate } = useApp();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -109,8 +110,11 @@ export function ChatPage() {
           setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content: x.content + ev.text } : x)));
         } else if (ev.type === "action") {
           if (ev.kind === "agent") setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, actions: [...(x.actions ?? []), ev] } : x)));
-          else setMessages((m) => m.map((x) => (x.id === replyId
-            ? { ...x, content: `${x.content}\n\n✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}` } : x)));
+          else if (ev.kind === "navigate") setTimeout(() => navigate(ev.page as PageId), 1200);
+          else {
+            const note = actionNote(ev);
+            if (note) setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content: `${x.content}\n\n${note}` } : x)));
+          }
         } else if (ev.type === "error") {
           failed = true;
           setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content: x.content || `⚠ ${ev.message}` } : x)));

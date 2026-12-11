@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.ai.actions import ACTION_HELP, TagFilter, live_context, run_actions, strip_tags
+from app.memory.routes import memory_context
 from app.agents import pc_control
 from app.ai.ollama_client import ollama_status
 
@@ -41,8 +42,8 @@ def system_prompt(owner: str, character: str) -> str:
         "If the user writes Bengali in English letters (Banglish, e.g. 'ki koro', 'ami bhalo achi'), that is "
         "Bengali: reply in Bengali script (বাংলা অক্ষরে), never in romanized Banglish, so the reply can be read "
         "aloud. Be concise, clear and friendly. "
-        "You cannot yet control the computer, browse the web or remember things between chats; "
-        "if asked, say honestly that those features are coming in later SX AI updates."
+        "You cannot browse the web or read web pages yet; if asked, say honestly that this is coming in a later "
+        "SX AI update."
     )
 
 
@@ -167,7 +168,7 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
     messages = [{"role": "system",
                  "content": system_prompt(prefs["display_name"] or "the user", prefs["selected_character"])
                    + (VOICE_STYLE if body.voice else "") + ACTION_HELP
-                   + (pc_control.ACTION_HELP if pc_control.mode(db) != "off" else "") + live_context(db)}]
+                   + (pc_control.ACTION_HELP if pc_control.mode(db) != "off" else "") + live_context(db) + memory_context(db)}]
     messages += [{"role": r["role"], "content": r["content"]} for r in reversed(history)]
 
     async def stream() -> AsyncIterator[bytes]:

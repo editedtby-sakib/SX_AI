@@ -20,10 +20,21 @@ ACTION_HELP = (
     "user in your reply that you added it. Write the title in the user's language. If the same task is already in "
     "Today's tasks below, do not add it again: say it is already on the list. Never say you added a task without the tag. "
     "Use the LIVE PC INFO below for questions about the computer, time or tasks; never invent numbers."
+    " When the user asks you to remember something (\"মনে রাখো\", \"remember\"), write on its own line "
+    "[[REMEMBER: category | the fact, in the user's words]] with category one of personal, work, learning, projects, "
+    "ideas, resources, and say you will remember it. Use SAVED MEMORIES below to answer; never invent memories."
+    " When the user asks to create a project, write [[PROJECT: name]]."
+    " When the user asks to open or show an SX AI page, write [[GO: page]] with page one of dashboard, chat, agents, "
+    "brain, voice, memory, computer, projects, creative, tools, files, learning, video, tasks, monitor, settings."
 )
 
 TAG = re.compile(r"\[\[\s*ADD_TASK\s*:\s*([^|\]\n]{1,200}?)\s*(?:\|\s*([0-2]?\d:[0-5]\d)?\s*)?\]\]")
 MAX_ACTIONS = 3
+REMEMBER = re.compile(r"\[\[\s*REMEMBER\s*:\s*([a-z]{3,12})\s*\|\s*([^\]\n]{1,600}?)\s*\]\]", re.I)
+PROJECT = re.compile(r"\[\[\s*PROJECT\s*:\s*([^\]|\n]{1,120}?)\s*\]\]", re.I)
+GO = re.compile(r"\[\[\s*GO\s*:\s*([a-z-]{3,20})\s*\]\]", re.I)
+PAGES = {"dashboard", "chat", "agents", "brain", "voice", "voice-change", "memory", "computer", "automation",
+         "projects", "research", "creative", "tools", "files", "learning", "video", "tasks", "monitor", "settings"}
 
 
 def live_context(db: Database) -> str:
@@ -108,8 +119,22 @@ def run_actions(db: Database, reply: str) -> list[dict]:
         if not same:
             db.audit("ai", "task.create", f"task:{task_id}", details="asked in chat")
         done.append({"kind": "task.add", "title": title, "time": when, "task_id": task_id})
+    from app.memory.routes import remember
+    from app.projects.routes import add_project
+
+    for m in list(REMEMBER.finditer(reply))[:MAX_ACTIONS]:
+        saved = remember(db, m.group(1).lower(), m.group(2), source="ai")
+        done.append({"kind": "memory.add", "title": saved["title"], "category": saved["category"]})
+    for m in list(PROJECT.finditer(reply))[:2]:
+        p = add_project(db, m.group(1).strip(), source="ai")
+        done.append({"kind": "project.add", "title": p["name"], "project_id": p["id"]})
+    for m in list(GO.finditer(reply))[:1]:
+        if m.group(1).lower() in PAGES:
+            done.append({"kind": "navigate", "page": m.group(1).lower()})
     return done
 
 
 def strip_tags(reply: str) -> str:
-    return TAG.sub("", reply).strip()
+    for rx in (TAG, REMEMBER, PROJECT, GO):
+        reply = rx.sub("", reply)
+    return reply.strip()
