@@ -275,11 +275,19 @@ code {
   background: var(--surface-inset);
   flex-wrap: wrap;
 }
+.phone-qr-code {
+  flex: none;
+  margin: 0 auto;
+  padding: 10px;
+  background: #fff;
+  border-radius: var(--r-md);
+  box-shadow: 0 0 0 1px var(--border-strong), var(--glow-violet);
+}
 .phone-qr-code svg {
   display: block;
-  width: 220px;
-  height: 220px;
-  border-radius: var(--r-sm);
+  width: 280px;
+  height: 280px;
+  shape-rendering: crispEdges;
 }
 .phone-qr ol {
   flex: 1;

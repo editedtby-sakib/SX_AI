@@ -185,7 +185,9 @@ def pair(request: Request) -> dict:
     db.audit("user", "phone.pair", level=3)
     url = f"http://{ip}:{request.app.state.config.port}/phone#t={token}"
     qr = segno.make(url, error="m")
-    svg = qr.svg_inline(scale=6, dark="#0b0d24", light="#ffffff", border=2)
+    # omitsize → a viewBox, so the code scales to its box without being cropped.
+    # border=4 is the quiet zone phone cameras need; plain black on white scans best.
+    svg = qr.svg_inline(dark="#000000", light="#ffffff", border=4, omitsize=True)
     return {"url": url, "qr_svg": svg, **_status(request)}
 
 

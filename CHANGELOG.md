@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 — 2026-12-11
+
+### Fixed
+- Phone pairing QR code could not be scanned: the code was cropped (246 px drawn into a 220 px box), cutting off its corner markers. It now scales without cropping, has the full white border cameras need, and is larger (280 px). Verified with a QR decoder
+
 ## 0.4.0 — 2026-12-11 — Phone Access
 
 ### Added
