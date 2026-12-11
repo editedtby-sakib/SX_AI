@@ -11,10 +11,15 @@ import "./styles/layout.css";
 import "./styles/dashboard.css";
 import "./styles/pages.css";
 import "./styles/chat.css";
+import "./styles/phone.css";
 import App from "./App";
+import { PhoneApp } from "./phone/PhoneApp";
+
+// http://<PC>:3000/phone is the phone page; everything else is the desktop app.
+const isPhone = location.pathname.startsWith("/phone");
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {isPhone ? <PhoneApp /> : <App />}
   </StrictMode>,
 );

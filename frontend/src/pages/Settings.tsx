@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Bell, Brain, Cloud, Cpu, Database, FileText, Globe, Info, KeyRound, Languages, Lock, Mic, Monitor, Network,
-  Palette, RefreshCw, Save, Settings as SettingsIcon, Shield, Workflow, AudioLines,
+  Palette, RefreshCw, Save, Settings as SettingsIcon, Shield, Smartphone, Workflow, AudioLines,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "../services/api";
@@ -9,6 +9,7 @@ import type { AuditEntry, UserSettings } from "../services/api";
 import { useApp } from "../state/AppContext";
 import { Toggle } from "../components/ui";
 import { PageHead } from "./Pages";
+import { PhoneAccess } from "../components/settings/PhoneAccess";
 
 type Cat = { id: string; label: string; icon: LucideIcon; phase?: number; note?: string };
 
@@ -18,7 +19,7 @@ const CATS: Cat[] = [
   { id: "language", label: "Language", icon: Languages },
   { id: "providers", label: "AI Providers", icon: Brain },
   { id: "local", label: "Local Models", icon: Cpu },
-  { id: "cloud", label: "Cloud Models", icon: Cloud, phase: 3, note: "Optional cloud providers (Claude, OpenAI) — off by default and never required." },
+  { id: "cloud", label: "Cloud Models", icon: Cloud, phase: 12, note: "Optional cloud providers (Claude, OpenAI) — off by default and never required." },
   { id: "voice", label: "Voice", icon: AudioLines },
   { id: "mic", label: "Microphone", icon: Mic },
   { id: "wake", label: "Wake Word", icon: KeyRound, phase: 6, note: "“Hey SX” wake word, sensitivity and on/off control." },
@@ -26,6 +27,7 @@ const CATS: Cat[] = [
   { id: "memory", label: "Memory", icon: Database, phase: 4, note: "What SX AI may remember, export and import." },
   { id: "privacy", label: "Privacy", icon: Lock },
   { id: "automation", label: "Automation", icon: Workflow, phase: 9, note: "Scheduler and workflow permissions." },
+  { id: "phone", label: "Phone Access", icon: Smartphone },
   { id: "network", label: "Network", icon: Network },
   { id: "backup", label: "Backup", icon: RefreshCw, phase: 4, note: "One-click backup and validated restore of your data folder." },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -127,7 +129,7 @@ export function SettingsPage() {
           )}
 
           {cat === "language" && (
-            <Row title="Greeting language" hint="The full Bengali interface comes later. AI chat will understand Bengali and English (Phase 3).">
+            <Row title="Greeting language" hint="The full Bengali interface comes later. AI Chat already understands Bengali and English.">
               <select className="select" value={settings.language} onChange={(e) => set({ language: e.target.value as "en" | "bn" })}>
                 <option value="en">English</option><option value="bn">বাংলা (Bengali)</option>
               </select>
@@ -140,7 +142,7 @@ export function SettingsPage() {
                 <span className={`chip ${ai?.local.running ? "chip--ok" : "chip--warn"}`}>{ai?.local.running ? "Connected" : "Offline"}</span>
               </Row>
               <Row title="Cloud AI" hint="Optional and off. SX AI works without any API key or subscription."><span className="chip chip--idle">Off</span></Row>
-              <Row title="Model router" hint="Offline → local, no cloud key → local. Never silently switches to a paid provider."><span className="chip chip--idle">Phase 3</span></Row>
+              <Row title="Model router" hint="Always local today. A paid provider is never used without your explicit choice."><span className="chip chip--ok">Local only</span></Row>
             </>
           )}
 
@@ -166,8 +168,8 @@ export function SettingsPage() {
 
           {cat === "privacy" && (
             <div className="privacy">
-              <p><strong>Stored on this PC only:</strong> settings, tasks and the action log, in <code>data\database\sx_ai.db</code>. Nothing is uploaded.</p>
-              <p><strong>Network:</strong> SX AI listens only on 127.0.0.1 — other devices cannot connect. Requests from other websites are blocked.</p>
+              <p><strong>Stored on this PC only:</strong> settings, tasks, chats and the action log, in <code>data\database\sx_ai.db</code>. Nothing is uploaded.</p>
+              <p><strong>Network:</strong> SX AI listens only on 127.0.0.1 — other devices cannot connect — unless you turn on Phone Access; then only your paired phone on your home Wi-Fi can use chat, tasks and status. Requests from other websites are blocked.</p>
               <p><strong>Internet use today:</strong> none, unless you turn on weather (sends only your city name to Open-Meteo).</p>
               <p><strong>Microphone:</strong> used only while you press “Test”; audio is never recorded or saved.</p>
               <p><strong>Text-to-speech:</strong> only local Windows voices are listed, so spoken text stays on your PC.</p>
@@ -175,10 +177,13 @@ export function SettingsPage() {
             </div>
           )}
 
+          {cat === "phone" && <PhoneAccess />}
+
           {cat === "network" && (
             <>
-              <Row title="Listening address" hint="Only this PC can open SX AI."><code>127.0.0.1:3000</code></Row>
-              <Row title="Remote access (iPhone)" hint="Secure remote access via a private VPN, with authentication."><span className="chip chip--idle">Phase 12</span></Row>
+              <Row title="Listening address" hint="127.0.0.1 = only this PC. With Phone Access on, your home Wi-Fi too (paired phone only)."><code>127.0.0.1:3000</code></Row>
+              <Row title="Phone on home Wi-Fi" hint="Pair your phone with a QR code."><button className="btn btn--ghost" onClick={() => setCat("phone")}>Phone Access</button></Row>
+              <Row title="Access from outside home" hint="Secure remote access through a private VPN, with authentication."><span className="chip chip--idle">Later</span></Row>
             </>
           )}
 
@@ -205,7 +210,7 @@ export function SettingsPage() {
 
           {cat === "about" && (
             <div className="privacy">
-              <p><strong>SX AI</strong> — Personal AI Assistant · version 0.1.0 (Sprint 01)</p>
+              <p><strong>SX AI</strong> — Personal AI Assistant · version 0.4.0</p>
               <p>Free-first and local-first. Owned by you; independent of any AI subscription.</p>
               <p>Built with FastAPI, React, Vite, SQLite, psutil, nvidia-ml-py, lucide icons and open fonts (Inter, Exo 2, Noto Sans Bengali). Local AI by Ollama.</p>
               <p className="muted"><Globe size={13} /> Separate from SX Studio (the Premiere Pro extension).</p>

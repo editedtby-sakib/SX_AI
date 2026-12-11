@@ -6,7 +6,7 @@ import time
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.ai import chat
@@ -17,6 +17,7 @@ from app.core.config import APP_NAME, APP_VERSION, Settings, get_settings
 from app.core.logging_setup import setup_logging
 from app.core.settings_store import SettingsStore
 from app.database.db import Database
+from app.security import phone
 
 log = logging.getLogger("sx_ai")
 
@@ -42,7 +43,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     # Only accept requests addressed to this PC (blocks DNS-rebinding attacks from websites).
     app.add_middleware(TrustedHostMiddleware,
-                       allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+                       allowed_hosts=["127.0.0.1", "localhost", "testserver", *phone.lan_addresses()])
     app.add_middleware(CORSMiddleware, allow_origins=config.dev_origins,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                        allow_headers=["Content-Type"])
@@ -55,14 +56,22 @@ def create_app(config: Settings | None = None) -> FastAPI:
             response.headers["Cache-Control"] = "no-cache"
         return response
 
+    # Outermost check: requests from other devices need phone access + a pairing token.
+    app.middleware("http")(phone.phone_guard)
+
     app.include_router(core_router)
     app.include_router(tasks.router)
     app.include_router(weather.router)
     app.include_router(chat.router)
+    app.include_router(phone.router)
 
     system_info.prime()
 
     if (config.frontend_dist / "index.html").exists():
+        @app.get("/phone", include_in_schema=False)
+        def phone_page() -> FileResponse:
+            return FileResponse(config.frontend_dist / "index.html")
+
         app.mount("/", StaticFiles(directory=config.frontend_dist, html=True), name="ui")
     else:
         @app.get("/", response_class=HTMLResponse, include_in_schema=False)

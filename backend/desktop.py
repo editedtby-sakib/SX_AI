@@ -24,7 +24,7 @@ if sys.stdout is None or sys.stderr is None:
 import uvicorn  # noqa: E402
 import webview  # noqa: E402
 
-from app.core.config import PROJECT_ROOT, get_settings  # noqa: E402
+from app.core.config import PROJECT_ROOT, get_settings, listen_host  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 log = logging.getLogger("sx_ai.desktop")
@@ -88,7 +88,7 @@ def style_window(hwnd: int) -> None:
 
 def main() -> None:
     settings = get_settings()
-    url = f"http://{settings.host}:{settings.port}"
+    url = f"http://127.0.0.1:{settings.port}"
 
     # One SX AI window only.
     _mutex = kernel32.CreateMutexW(None, False, "Local\\SXAI.Desktop.SingleInstance")  # noqa: F841 (kept open)
@@ -103,6 +103,7 @@ def main() -> None:
     pid_file: Path = settings.data_dir / "sx_ai.pid"
 
     if not is_running(url):
+        settings.host = listen_host(settings)  # 0.0.0.0 only when Phone Access is on
         app = create_app(settings)
         server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port,
                                                log_level="warning", access_log=False))

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — 2026-12-11 — Phone Access
+
+### Added
+- **Use SX AI from your phone** over home Wi-Fi: open `http://<PC>:3000/phone`. Chat (type, or speak with the phone keyboard's microphone), replies read aloud, today's tasks, live PC status
+- **Settings → Phone Access**: on/off switch (off by default), pairing by QR code, unpair
+- Add to Home Screen support (opens like an app on iPhone)
+
+### Security
+- Off by default; SX AI only listens on the home network when Phone Access is on
+- Each request from another device needs a 256-bit pairing token; only its SHA-256 hash is stored
+- A phone may use only chat, tasks (no delete), status and settings (read). Settings changes, pairing, model control and the audit log are PC-only
+- Pairing again revokes the old phone. Every refused attempt is written to the audit log
+- Host-header check now also accepts the PC's own home-network address
+
+### Tested
+- 19 backend tests (incl. phone security). Live over Wi-Fi address: no token → 401, wrong token → 401, PC-only actions → 403, bad Host → 400, chat in Bengali and PC status work
+
 ## 0.3.0 — 2026-12-11 — Local AI Chat
 
 ### Added

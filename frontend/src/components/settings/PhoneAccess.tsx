@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useState } from "react";
+import { QrCode, RotateCcw, ShieldCheck, Smartphone, Unlink } from "lucide-react";
+import { api } from "../../services/api";
+import type { PhoneStatus } from "../../services/api";
+import { useApp } from "../../state/AppContext";
+import { Toggle } from "../ui";
+
+/** Settings → Phone Access: turn Wi-Fi access on/off and pair a phone with a QR code. */
+export function PhoneAccess() {
+  const { toast } = useApp();
+  const [st, setSt] = useState<PhoneStatus | null>(null);
+  const [qr, setQr] = useState<{ url: string; svg: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try { setSt(await api.phoneStatus()); } catch (e) { toast((e as Error).message, "error"); }
+  }, [toast]);
+  useEffect(() => { void load(); }, [load]);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try { await fn(); } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
+  };
+
+  if (!st) return <div className="skeleton" style={{ height: 160 }} />;
+
+  return (
+    <div className="phone-access">
+      <div className="set-row">
+        <div>
+          <strong>Use SX AI from your phone</strong>
+          <small>Chat (type or use your keyboard's microphone), today's tasks and live PC status, over your home Wi-Fi only.
+            Off by default.</small>
+        </div>
+        <div className="set-control">
+          <Toggle label="Phone access" checked={st.enabled} onChange={(v) => run(async () => {
+            setSt(await api.phoneEnable(v));
+            if (!v) setQr(null);
+            toast(v ? "Phone access turned on. Restart SX AI to apply." : "Phone access turned off. Restart SX AI to apply.", "ok");
+          })} />
+        </div>
+      </div>
+
+      {st.restart_needed && (
+        <div className="mic-warn">
+          <RotateCcw size={18} />
+          <div>
+            <strong>Restart SX AI to apply</strong>
+            Close the SX AI window and open it again from the Desktop icon.
+            {st.enabled && <> The first time, Windows may ask whether Python may use the network: choose <b>Allow</b>.</>}
+          </div>
+        </div>
+      )}
+
+      {st.enabled && (
+        <>
+          <div className="set-row">
+            <div>
+              <strong>Pair a phone</strong>
+              <small>{st.paired ? `A phone is paired (since ${st.paired_at?.replace("T", " ") ?? "earlier"}). Pairing again replaces it.`
+                : "No phone paired yet."}</small>
+            </div>
+            <div className="set-control" style={{ gap: 8 }}>
+              <button className="btn btn--primary" disabled={busy} onClick={() => run(async () => {
+                const r = await api.phonePair();
+                setQr({ url: r.url, svg: r.qr_svg });
+                setSt(r);
+              })}><QrCode size={16} /> {st.paired ? "Pair again" : "Pair a phone"}</button>
+              {st.paired && (
+                <button className="btn btn--ghost" disabled={busy} onClick={() => run(async () => {
+                  setSt(await api.phoneRevoke());
+                  setQr(null);
+                  toast("Phone unpaired. Its link no longer works.", "ok");
+                })}><Unlink size={16} /> Unpair</button>
+              )}
+            </div>
+          </div>
+
+          {qr && (
+            <div className="phone-qr">
+              {/* SVG produced by our own backend (segno), never by user content */}
+              <div className="phone-qr-code" dangerouslySetInnerHTML={{ __html: qr.svg }} />
+              <ol>
+                <li>Connect the phone to the same Wi-Fi as this PC.</li>
+                <li>Open the phone's <b>Camera</b> and point it at this code, then tap the link.</li>
+                <li>In Safari tap <b>Share → Add to Home Screen</b> so SX AI opens like an app.</li>
+                <li>To talk, tap the <b>🎤 on the phone keyboard</b> and speak in বাংলা or English.</li>
+              </ol>
+              <p className="muted" style={{ fontSize: 12 }}>
+                This code is a private key to your SX AI. Don't share a screenshot of it. It is shown only now; press
+                "Pair again" to make a new one.
+              </p>
+            </div>
+          )}
+
+          <div className="privacy">
+            <p><ShieldCheck size={14} /> <strong>Security:</strong> only a paired phone can connect, and only to chat, tasks and status.
+              Settings, pairing and the log stay on the PC. Every refused attempt is logged.</p>
+            <p><Smartphone size={14} /> <strong>Address:</strong> <code>{st.lan_ip ?? "no network"}:{st.port}</code>
+              {st.listening_on_network ? " · reachable on your Wi-Fi" : " · not reachable yet (restart needed)"}</p>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

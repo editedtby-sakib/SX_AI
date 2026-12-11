@@ -183,17 +183,33 @@ export interface AudioDevices {
   active_inputs?: number;
 }
 
+export interface PhoneStatus {
+  enabled: boolean;
+  listening_on_network: boolean;
+  restart_needed: boolean;
+  paired: boolean;
+  paired_at: string | null;
+  lan_ip: string | null;
+  port: number;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
 }
 
+/** On a paired phone, every request carries the pairing token. On the PC there is none. */
+export const PHONE_TOKEN_KEY = "sxai_phone_token";
+function authHeaders(json: boolean): Record<string, string> {
+  const h: Record<string, string> = json ? { "Content-Type": "application/json" } : {};
+  const token = localStorage.getItem(PHONE_TOKEN_KEY);
+  if (token && location.pathname.startsWith("/phone")) h["X-SX-Token"] = token;
+  return h;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
+  const res = await fetch(path, { ...init, headers: authHeaders(!!init?.body) });
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -236,6 +252,11 @@ export const api = {
   deleteConversation: (id: number) => request<{ ok: boolean }>(`/api/chat/conversations/${id}`, { method: "DELETE" }),
   loadModel: (name: string) => request<{ ok: boolean }>(`/api/ai/models/${encodeURIComponent(name)}/load`, { method: "POST" }),
   unloadModel: (name: string) => request<{ ok: boolean }>(`/api/ai/models/${encodeURIComponent(name)}/unload`, { method: "POST" }),
+  phoneStatus: () => request<PhoneStatus>("/api/phone/status"),
+  phoneEnable: (enabled: boolean) => request<PhoneStatus>("/api/phone/enable", { method: "POST", body: JSON.stringify({ enabled }) }),
+  phonePair: () => request<PhoneStatus & { url: string; qr_svg: string }>("/api/phone/pair", { method: "POST" }),
+  phoneRevoke: () => request<PhoneStatus>("/api/phone/revoke", { method: "POST" }),
+  phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId }>("/api/phone/hello"),
   audit: (limit = 50) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),
 };
 
@@ -247,7 +268,7 @@ export async function streamChat(
 ): Promise<void> {
   const res = await fetch("/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders(true),
     body: JSON.stringify(body),
     signal,
   });

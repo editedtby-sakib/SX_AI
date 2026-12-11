@@ -139,3 +139,52 @@ def test_chat_without_ollama_is_honest(client):
     assert r.status_code == 503 and "Ollama" in r.json()["detail"]
     assert client.post("/api/chat", json={"message": ""}).status_code == 422
     assert client.get("/api/ai/status").json()["chat_available"] is False
+
+
+def test_phone_access_security(client):
+    from fastapi.testclient import TestClient
+
+    phone = TestClient(client.app, client=("192.168.1.50", 50000))
+    # Off by default: another device gets nothing, even the page.
+    assert phone.get("/api/health").status_code == 403
+    assert client.get("/api/phone/status").json()["enabled"] is False
+    # Only the PC may change phone access.
+    assert phone.post("/api/phone/enable", json={"enabled": True}).status_code == 403
+
+    client.post("/api/phone/enable", json={"enabled": True})
+    assert phone.get("/api/health").status_code == 401  # on, but not paired
+    # Pairing needs a home-network address; give the test one.
+    import app.security.phone as ph
+    ph_ip = ph.primary_lan_ip
+    ph.primary_lan_ip = lambda: "192.168.1.10"
+    try:
+        paired = client.post("/api/phone/pair").json()
+    finally:
+        ph.primary_lan_ip = ph_ip
+    assert paired["url"].startswith("http://192.168.1.10:") and "<svg" in paired["qr_svg"]
+    token = paired["url"].split("#t=")[1]
+    h = {"X-SX-Token": token}
+    assert phone.get("/api/health", headers=h).status_code == 200
+    assert phone.get("/api/phone/hello", headers=h).json()["ok"] is True
+    assert phone.get("/api/health", headers={"X-SX-Token": "wrong"}).status_code == 401
+    # PC-only actions stay blocked even with a valid token.
+    assert phone.put("/api/settings", json={"display_name": "x"}, headers=h).status_code == 403
+    assert phone.get("/api/audit", headers=h).status_code == 403
+    assert phone.post("/api/phone/pair", headers=h).status_code == 403
+    assert phone.delete("/api/tasks/1", headers=h).status_code == 403
+    # Phone may add tasks.
+    assert phone.post("/api/tasks", json={"title": "from phone"}, headers=h).status_code in (200, 201)
+    # The token is never stored in plain text.
+    with client.app.state.db.connect() as conn:
+        values = [r["value"] for r in conn.execute("SELECT value FROM settings").fetchall()]
+    assert token not in values
+    # A new pairing revokes the old phone.
+    ph.primary_lan_ip = lambda: "192.168.1.10"
+    try:
+        client.post("/api/phone/pair")
+    finally:
+        ph.primary_lan_ip = ph_ip
+    assert phone.get("/api/health", headers=h).status_code == 401
+    # Refusals are audited.
+    entries = client.get("/api/audit").json()["entries"]
+    assert any(e["action"] == "phone.refused" for e in entries)

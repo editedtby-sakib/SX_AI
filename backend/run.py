@@ -5,13 +5,14 @@ import os
 
 import uvicorn
 
-from app.core.config import get_settings
+from app.core.config import get_settings, listen_host
 from app.main import create_app
 
 if __name__ == "__main__":
     settings = get_settings()
     if settings.host not in ("127.0.0.1", "localhost"):
-        raise SystemExit("For safety SX AI only listens on 127.0.0.1 in this version.")
+        raise SystemExit("For safety SX_AI_HOST must be 127.0.0.1. Use Settings → Phone Access for Wi-Fi access.")
+    settings.host = listen_host(settings)
 
     # The PID file lets stop.bat stop exactly this process and nothing else.
     pid_file = settings.data_dir / "sx_ai.pid"

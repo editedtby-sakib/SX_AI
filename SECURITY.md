@@ -35,3 +35,15 @@
 - Secure secret storage for optional cloud API keys (Windows Credential Manager), never in plain text (Phase 3)
 - Validated backup/restore (Phase 4), and a full security review before release (Phase 13)
 - SX AI will never execute AI-generated shell commands without validation and your approval
+
+## Phone Access (0.4.0)
+
+- Off by default. When off, SX AI listens on `127.0.0.1` only.
+- When on, SX AI listens on all adapters, but `app/security/phone.py` checks every request that does not come from this PC:
+  - the request must carry `X-SX-Token`, a 256-bit random pairing token; only its SHA-256 hash is stored, compared in constant time
+  - an allow-list limits phones to health, system status, AI status, settings (read), chat and tasks (no delete)
+  - settings changes, phone pairing, model load/unload and the audit log are PC-only
+  - refused requests are written to the audit log with the device address
+- Pairing again replaces the token, so a lost phone is locked out by pressing **Pair again** or **Unpair**.
+- The Host-header allow-list keeps blocking DNS-rebinding attacks from websites.
+- Traffic is plain HTTP on the home network. Use Phone Access only on a network you trust (your home Wi-Fi). Access from outside the home needs a private VPN (planned).

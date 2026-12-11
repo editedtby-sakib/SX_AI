@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
+import { Activity, CheckCircle2, Circle, ListChecks, MessageSquarePlus, MessagesSquare, Send, Square, Volume2, VolumeX } from "lucide-react";
+import { api, ApiError, PHONE_TOKEN_KEY, streamChat } from "../services/api";
+import type { ChatMessage, SystemSnapshot, Task } from "../services/api";
+import { bytes, todayIso } from "../services/format";
+import { CHARACTER_BY_ID } from "../data/characters";
+import type { CharacterId } from "../services/api";
+import { Markdown } from "../components/chat/Markdown";
+
+type Tab = "chat" | "tasks" | "pc";
+type Link = "checking" | "ok" | "unpaired" | "off" | "offline";
+
+// Take the pairing token from the QR link (#t=...), keep it on this phone, and remove it from the address bar.
+function readTokenFromLink() {
+  const m = /[#&]t=([A-Za-z0-9_-]{20,})/.exec(location.hash);
+  if (m) {
+    localStorage.setItem(PHONE_TOKEN_KEY, m[1]);
+    history.replaceState(null, "", location.pathname);
+  }
+}
+readTokenFromLink();
+
+let seq = 0;
+
+function speakText(text: string) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/[*#`]/g, ""));
+  u.lang = /[ঀ-৿]/.test(text) ? "bn-BD" : "en-US";
+  speechSynthesis.speak(u);
+}
+
+export function PhoneApp() {
+  const [link, setLink] = useState<Link>("checking");
+  const [name, setName] = useState("");
+  const [character, setCharacter] = useState<CharacterId>("sx-core");
+  const [tab, setTab] = useState<Tab>("chat");
+
+  const check = useCallback(async () => {
+    if (!localStorage.getItem(PHONE_TOKEN_KEY)) { setLink("unpaired"); return; }
+    try {
+      const h = await api.phoneHello();
+      setName(h.name.split(" ").pop() ?? "");
+      setCharacter(h.character);
+      setLink("ok");
+    } catch (e) {
+      if (e instanceof ApiError) setLink(e.status === 401 ? "unpaired" : e.status === 403 ? "off" : "offline");
+      else setLink("offline");
+    }
+  }, []);
+  useEffect(() => { void check(); }, [check]);
+
+  const ch = CHARACTER_BY_ID[character];
+
+  if (link !== "ok") {
+    const text: Record<Exclude<Link, "ok">, [string, string]> = {
+      checking: ["Connecting to your PC…", ""],
+      unpaired: ["This phone is not paired",
+        "On the PC open SX AI → Settings → Phone Access, tap “Pair a phone”, then scan the QR code with this phone's camera."],
+      off: ["Phone access is off", "Turn it on in SX AI on the PC: Settings → Phone Access."],
+      offline: ["Can't reach your PC", "Make sure the PC is on, SX AI is open, and this phone is on the same Wi-Fi."],
+    };
+    return (
+      <div className="ph ph-center">
+        <img src={ch.image} alt="" className="ph-hero" />
+        <h1>{text[link][0]}</h1>
+        {text[link][1] && <p>{text[link][1]}</p>}
+        {link !== "checking" && <button className="ph-btn" onClick={() => { setLink("checking"); void check(); }}>Try again</button>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="ph">
+      <header className="ph-top">
+        <img src={ch.image} alt="" />
+        <div>
+          <strong>SX AI</strong>
+          <span><i className="ph-dot" /> Connected to your PC</span>
+        </div>
+      </header>
+      <main className="ph-body">
+        {tab === "chat" && <PhoneChat name={name} avatar={ch.image} />}
+        {tab === "tasks" && <PhoneTasks />}
+        {tab === "pc" && <PhonePc />}
+      </main>
+      <nav className="ph-tabs">
+        <button className={tab === "chat" ? "on" : ""} onClick={() => setTab("chat")}><MessagesSquare size={22} />Chat</button>
+        <button className={tab === "tasks" ? "on" : ""} onClick={() => setTab("tasks")}><ListChecks size={22} />Tasks</button>
+        <button className={tab === "pc" ? "on" : ""} onClick={() => setTab("pc")}><Activity size={22} />PC</button>
+      </nav>
+    </div>
+  );
+}
+
+function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [cid, setCid] = useState<number | null>(null);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(() => localStorage.getItem("sxai_phone_speak") === "1");
+  const abortRef = useRef<AbortController | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
+
+  const toggleSpeak = () => {
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    localStorage.setItem("sxai_phone_speak", next ? "1" : "0");
+    if (next) speakText(" "); // a tap unlocks speech on iPhone
+    else speechSynthesis?.cancel();
+  };
+
+  const send = async (raw: string) => {
+    const text = raw.trim();
+    if (!text || busy) return;
+    setInput("");
+    setBusy(true);
+    const rid = `r${++seq}`;
+    setMessages((m) => [...m, { id: `u${seq}`, role: "user", content: text }, { id: rid, role: "assistant", content: "" }]);
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    let full = "";
+    try {
+      await streamChat({ message: text, conversation_id: cid }, (ev) => {
+        if (ev.type === "start") setCid(ev.conversation_id);
+        else if (ev.type === "token") {
+          full += ev.text;
+          setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content + ev.text } : x)));
+        } else if (ev.type === "error") {
+          setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content || `⚠ ${ev.message}` } : x)));
+        }
+      }, ctrl.signal);
+      if (autoSpeak && full) speakText(full);
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") {
+        setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: `⚠ ${(e as Error).message}` } : x)));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = (e: FormEvent) => { e.preventDefault(); void send(input); };
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(input); }
+  };
+
+  return (
+    <div className="ph-chat">
+      <div className="ph-chat-bar">
+        <button onClick={() => { setMessages([]); setCid(null); }} disabled={busy}><MessageSquarePlus size={18} /> New</button>
+        <button onClick={toggleSpeak} className={autoSpeak ? "on" : ""}>
+          {autoSpeak ? <Volume2 size={18} /> : <VolumeX size={18} />} {autoSpeak ? "Reads replies aloud" : "Silent"}
+        </button>
+      </div>
+      <div className="ph-msgs">
+        {messages.length === 0 && (
+          <div className="ph-hello">
+            <img src={avatar} alt="" />
+            <h2>Hi{name ? `, ${name}` : ""}!</h2>
+            <p>Type, or tap the <b>🎤 microphone on your keyboard</b> and speak in বাংলা or English.</p>
+          </div>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} className={`ph-msg ph-msg--${m.role}`}>
+            {m.content
+              ? (m.role === "assistant" ? <Markdown text={m.content} /> : m.content)
+              : <span className="msg-typing"><i /><i /><i /></span>}
+            {m.role === "assistant" && m.content && !busy && (
+              <button className="ph-say" onClick={() => speakText(m.content)} aria-label="Read aloud"><Volume2 size={15} /></button>
+            )}
+          </div>
+        ))}
+        <div ref={endRef} />
+      </div>
+      <form className="ph-compose" onSubmit={submit}>
+        <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} rows={1}
+          placeholder="Message SX AI…" maxLength={8000} enterKeyHint="send" />
+        {busy
+          ? <button type="button" onClick={() => abortRef.current?.abort()} aria-label="Stop"><Square size={20} /></button>
+          : <button type="submit" disabled={!input.trim()} aria-label="Send"><Send size={20} /></button>}
+      </form>
+    </div>
+  );
+}
+
+function PhoneTasks() {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [title, setTitle] = useState("");
+  const load = useCallback(async () => { try { setTasks((await api.tasks("today")).tasks); } catch { /* shown by link check */ } }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    await api.createTask({ title: title.trim(), due_date: todayIso() });
+    setTitle("");
+    void load();
+  };
+  const toggle = async (t: Task) => { await api.updateTask(t.id, { completed: !t.completed }); void load(); };
+
+  return (
+    <div className="ph-pad">
+      <h2 className="ph-h">Today's tasks</h2>
+      <form className="ph-add" onSubmit={add}>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task…" maxLength={200} />
+        <button disabled={!title.trim()}>Add</button>
+      </form>
+      {tasks.length === 0 && <p className="ph-muted">No tasks for today.</p>}
+      {tasks.map((t) => (
+        <button key={t.id} className={`ph-task${t.completed ? " done" : ""}`} onClick={() => toggle(t)}>
+          {t.completed ? <CheckCircle2 size={22} /> : <Circle size={22} />} <span>{t.title}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PhonePc() {
+  const [s, setS] = useState<SystemSnapshot | null>(null);
+  const [model, setModel] = useState<string>("");
+  useEffect(() => {
+    let live = true;
+    const tick = async () => {
+      try {
+        const [sys, ai] = await Promise.all([api.system(), api.aiStatus()]);
+        if (live) { setS(sys); setModel(ai.local.running ? ai.active_model ?? "" : ""); }
+      } catch { /* ignore */ }
+    };
+    void tick();
+    const id = setInterval(tick, 3000);
+    return () => { live = false; clearInterval(id); };
+  }, []);
+  if (!s) return <p className="ph-muted ph-pad">Loading…</p>;
+  const g = s.gpus[0];
+  const rows: [string, string, number | null][] = [
+    ["CPU", `${Math.round(s.cpu.percent)}%`, s.cpu.percent],
+    ["RAM", `${bytes(s.memory.used_bytes)} / ${bytes(s.memory.total_bytes)}`, s.memory.percent],
+    ...(g ? [["GPU", `${Math.round(g.utilization_percent)}%${g.temperature_c != null ? ` · ${g.temperature_c}°C` : ""}`, g.utilization_percent] as [string, string, number],
+      ["VRAM", `${bytes(g.vram_used_bytes)} / ${bytes(g.vram_total_bytes)}`, g.vram_percent]] as [string, string, number | null][] : []),
+    ["Storage", `${bytes(s.storage.used_bytes)} / ${bytes(s.storage.total_bytes)}`, s.storage.percent],
+  ];
+  return (
+    <div className="ph-pad">
+      <h2 className="ph-h">Your PC · live</h2>
+      {rows.map(([label, text, pct]) => (
+        <div key={label} className="ph-stat">
+          <div><span>{label}</span><b>{text}</b></div>
+          <i><em style={{ width: `${Math.min(100, pct ?? 0)}%` }} /></i>
+        </div>
+      ))}
+      <p className="ph-muted">Local AI: {model ? `${model} · running` : "off"}</p>
+      <p className="ph-muted">Controlling apps and files from the phone arrives with the Computer Agent.</p>
+    </div>
+  );
+}

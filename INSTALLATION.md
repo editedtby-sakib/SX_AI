@@ -29,6 +29,16 @@ It uses Microsoft Edge WebView2, which is built into Windows 11. Opening it a se
 - Prefer a browser? Use `open-in-browser.bat` (http://127.0.0.1:3000).
 - To pin it to the taskbar: open SX AI, then right-click its taskbar icon → *Pin to taskbar*.
 
+## Use SX AI from your phone
+
+1. In SX AI open **Settings → Phone Access** and turn it on.
+2. Close the SX AI window and open it again. If Windows asks whether Python may use the network, choose **Allow**.
+3. Press **Pair a phone** and scan the QR code with the phone camera (same Wi-Fi as the PC).
+4. On iPhone: Safari → Share → **Add to Home Screen**.
+5. To talk, tap the 🎤 on the phone keyboard. Turn on **Reads replies aloud** to hear the answers.
+
+Only the paired phone can connect, and only to chat, tasks and status. To stop it: **Unpair**, or turn Phone Access off.
+
 ## 3. Stop
 
 Close the SX AI window. This also stops the SX AI backend it started. `stop.bat` does the same from outside, and stops only the SX AI process recorded in `data\sx_ai.pid`.
