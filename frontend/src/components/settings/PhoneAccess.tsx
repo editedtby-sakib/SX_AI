@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { QrCode, RotateCcw, ShieldCheck, Smartphone, Unlink } from "lucide-react";
+import { Mic, QrCode, RotateCcw, ShieldCheck, Smartphone, Unlink } from "lucide-react";
 import { api } from "../../services/api";
 import type { PhoneStatus } from "../../services/api";
 import { useApp } from "../../state/AppContext";
@@ -11,6 +11,7 @@ export function PhoneAccess() {
   const [st, setSt] = useState<PhoneStatus | null>(null);
   const [qr, setQr] = useState<{ url: string; svg: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cert, setCert] = useState<{ url: string; qr_svg: string; fingerprint: string | null } | null>(null);
 
   const load = useCallback(async () => {
     try { setSt(await api.phoneStatus()); } catch (e) { toast((e as Error).message, "error"); }
@@ -29,7 +30,7 @@ export function PhoneAccess() {
       <div className="set-row">
         <div>
           <strong>Use SX AI from your phone</strong>
-          <small>Chat (type or use your keyboard's microphone), today's tasks and live PC status, over your home Wi-Fi only.
+          <small>Talk or type to SX AI, today's tasks and live PC status, over your home Wi-Fi only.
             Off by default.</small>
         </div>
         <div className="set-control">
@@ -98,10 +99,45 @@ export function PhoneAccess() {
             </div>
           )}
 
+          <div className="set-row">
+            <div>
+              <strong><Mic size={15} /> Talk from iPhone</strong>
+              <small>{st.https_ready
+                ? "One-time setup: the iPhone only lets a page use its microphone over a secure link. Install SX AI's own certificate on the iPhone, then pair (again)."
+                : "Restart SX AI once with phone access on to create the secure link."}</small>
+            </div>
+            <div className="set-control">
+              <button className="btn btn--ghost" disabled={busy || !st.https_ready} onClick={() => run(async () => {
+                setCert(cert ? null : await api.phoneCert());
+              })}><ShieldCheck size={16} /> {cert ? "Hide setup" : "Show setup"}</button>
+            </div>
+          </div>
+
+          {cert && (
+            <div className="phone-qr">
+              {/* SVG produced by our own backend (segno), never by user content */}
+              <div className="phone-qr-code" dangerouslySetInnerHTML={{ __html: cert.qr_svg }} />
+              <ol>
+                <li>Scan this code with the iPhone <b>Camera</b> and open the link. Tap <b>Allow</b> to download the profile.</li>
+                <li>Open iPhone <b>Settings</b> → <b>Profile Downloaded</b> (top) → <b>Install</b> → enter your iPhone passcode → <b>Install</b>.</li>
+                <li><b>Settings</b> → <b>General</b> → <b>About</b> → <b>Certificate Trust Settings</b> → turn on <b>SX AI Home CA</b>.</li>
+                <li>Back here, press <b>Pair again</b> and scan the new pairing code. The link now starts with <code>https</code>.</li>
+                <li>In the SX AI phone app tap <b>Talk to SX AI</b> and allow the microphone. Speak; SX AI answers out loud.</li>
+              </ol>
+              <p className="muted" style={{ fontSize: 12 }}>
+                This certificate was made on this PC and only works for home-network addresses (192.168.x.x, 10.x.x.x),
+                never for real websites. Its private key never leaves this PC. Check on the iPhone that the
+                fingerprint starts with <code>{cert.fingerprint ?? "…"}</code>. You can remove it any time in
+                Settings → General → VPN &amp; Device Management.
+              </p>
+            </div>
+          )}
+
           <div className="privacy">
             <p><ShieldCheck size={14} /> <strong>Security:</strong> only a paired phone can connect, and only to chat, tasks and status.
               Settings, pairing and the log stay on the PC. Every refused attempt is logged.</p>
             <p><Smartphone size={14} /> <strong>Address:</strong> <code>{st.lan_ip ?? "no network"}:{st.port}</code>
+              {st.https_ready && <> · secure <code>https://{st.lan_ip}:{st.https_port}</code></>}
               {st.listening_on_network ? " · reachable on your Wi-Fi" : " · not reachable yet (restart needed)"}</p>
           </div>
         </>

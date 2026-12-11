@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, X } from "lucide-react";
 import { ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
-import type { VoiceStatus } from "../../services/api";
-import { useApp } from "../../state/AppContext";
+import type { CharacterId, VoiceStatus } from "../../services/api";
+import { useOptionalApp } from "../../state/AppContext";
 import { CHARACTER_BY_ID } from "../../data/characters";
 import { TalkingFace } from "../ui/TalkingFace";
 
@@ -59,32 +59,39 @@ function toWav(chunks: Float32Array[], inRate: number): Blob {
 
 const hasBangla = (t: string) => /[ঀ-৿]/.test(t);
 
-export function VoiceMode({ conversationId, model, onClose }: {
+export function VoiceMode({ conversationId, model, onClose, characterId, player, pauseMicWhileSpeaking }: {
   conversationId: number | null;
   model: string | null;
   onClose: (conversationId: number | null) => void;
+  /** On the phone (no PC app state): which character's face to show. */
+  characterId?: CharacterId;
+  /** On iPhone: the sound player a tap has already unlocked. */
+  player?: HTMLAudioElement | null;
+  /** On iPhone an open microphone makes replies play quietly through the earpiece, so close it while speaking. */
+  pauseMicWhileSpeaking?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>("starting");
   const [error, setError] = useState("");
   const [level, setLevel] = useState(0);
   const [heard, setHeard] = useState("");
   const [reply, setReply] = useState("");
+  const [did, setDid] = useState("");
   const [lang, setLang] = useState<Lang>("auto");
   const [status, setStatus] = useState<VoiceStatus | null>(null);
-  const { settings } = useApp();
-  const character = CHARACTER_BY_ID[settings?.selected_character ?? "sx-core"];
+  const app = useOptionalApp();
+  const character = CHARACTER_BY_ID[characterId ?? app?.settings?.selected_character ?? "sx-core"];
 
   const phaseRef = useRef<Phase>("starting");
   const convRef = useRef<number | null>(conversationId);
   const langRef = useRef<Lang>("auto");
-  const ctxRef = useRef<AudioContext | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const closedRef = useRef(false);
   /** Tap-to-talk: recording was started by a tap and ends with the next tap (for quiet microphones). */
   const manualRef = useRef(false);
   const finishRef = useRef(false);
+  const micRef = useRef<{ stop: () => void } | null>(null);
+  const startMicRef = useRef<() => Promise<boolean>>(async () => false);
 
   const go = useCallback((p: Phase) => { phaseRef.current = p; setPhase(p); }, []);
   useEffect(() => { langRef.current = lang; }, [lang]);
@@ -101,23 +108,26 @@ export function VoiceMode({ conversationId, model, onClose }: {
       const blob = await speakBangla(text);
       if (closedRef.current || phaseRef.current !== "speaking") return;
       const url = URL.createObjectURL(blob);
-      const a = new Audio(url);
+      const a = player ?? new Audio();
+      a.src = url;
       audioRef.current = a;
       await new Promise<void>((done) => {
         a.onended = a.onerror = a.onpause = () => done();
         void a.play().catch(() => done());
       });
+      a.onended = a.onerror = a.onpause = null;
       URL.revokeObjectURL(url);
     } else if ("speechSynthesis" in window) {
       await new Promise<void>((done) => {
         const u = new SpeechSynthesisUtterance(text.replace(/[*_`#>]/g, ""));
         const v = window.speechSynthesis.getVoices().find((x) => x.localService && x.lang.startsWith("en"));
         if (v) u.voice = v;
+        u.lang = v?.lang ?? "en-US";
         u.onend = u.onerror = () => done();
         window.speechSynthesis.speak(u);
       });
     }
-  }, []);
+  }, [player]);
 
   /** One turn: recognised speech → reply → speak → back to listening. */
   const handleUtterance = useCallback(async (wav: Blob) => {
@@ -130,6 +140,7 @@ export function VoiceMode({ conversationId, model, onClose }: {
       if (said.length < 2) { go("listening"); return; } // just noise
       setHeard(said);
       setReply("");
+      setDid("");
       go("thinking");
       let full = "";
       const ctrl = new AbortController();
@@ -137,36 +148,49 @@ export function VoiceMode({ conversationId, model, onClose }: {
       await streamChat({ message: said, conversation_id: convRef.current, model, voice: true }, (ev) => {
         if (ev.type === "start") convRef.current = ev.conversation_id;
         else if (ev.type === "token") { full += ev.text; setReply(full); }
+        else if (ev.type === "action") {
+          setDid((d) => `${d ? `${d} · ` : ""}✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`);
+          app?.bumpData();
+        }
         else if (ev.type === "error") throw new ApiError(500, ev.message);
       }, ctrl.signal);
       abortRef.current = null;
       if (closedRef.current || phaseRef.current !== "thinking") return;
       go("speaking");
+      if (pauseMicWhileSpeaking) { micRef.current?.stop(); micRef.current = null; }
       await say(full);
-      if (!closedRef.current && (phaseRef.current as Phase) === "speaking") go("listening");
+      if (closedRef.current || (phaseRef.current as Phase) !== "speaking") return;
+      if (pauseMicWhileSpeaking && !(await startMicRef.current())) return;
+      go("listening");
     } catch (e) {
       if (closedRef.current || (e as Error).name === "AbortError") return;
       setError(e instanceof ApiError ? e.message : "Something went wrong. Tap the mic to try again.");
       go("paused");
     }
-  }, [go, model, say]);
+  }, [go, model, say, pauseMicWhileSpeaking, app]);
 
-  // Microphone + "is the user talking?" detector.
+  // Microphone + "is the user talking?" detector. Can be stopped and started again (iPhone, while speaking).
   useEffect(() => {
     closedRef.current = false;
-    let proc: ScriptProcessorNode | null = null;
     void voiceStatus().then(setStatus).catch(() => undefined);
-    (async () => {
+
+    const startMic = async (): Promise<boolean> => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
         });
-        if (closedRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
-        streamRef.current = stream;
+        if (closedRef.current) { stream.getTracks().forEach((t) => t.stop()); return false; }
         const ctx = new AudioContext();
-        ctxRef.current = ctx;
+        void ctx.resume();
         const src = ctx.createMediaStreamSource(stream);
-        proc = ctx.createScriptProcessor(4096, 1, 1);
+        const proc = ctx.createScriptProcessor(4096, 1, 1);
+        micRef.current = {
+          stop: () => {
+            proc.disconnect();
+            stream.getTracks().forEach((t) => t.stop());
+            void ctx.close();
+          },
+        };
         const frameMs = (4096 / ctx.sampleRate) * 1000;
         let floor = 0.01;
         let pre: Float32Array[] = [];
@@ -202,28 +226,32 @@ export function VoiceMode({ conversationId, model, onClose }: {
         };
         src.connect(proc);
         proc.connect(ctx.destination);
-        go("listening");
+        return true;
       } catch (e) {
         const name = (e as Error).name;
         setError(name === "NotFoundError" || name === "OverconstrainedError"
           ? "No microphone found. Plug the microphone into the pink jack on the back of the PC, then open voice mode again."
           : name === "NotAllowedError"
             ? "Microphone permission was blocked. Allow the microphone for SX AI, then open voice mode again."
-            : `Microphone could not start (${name}).`);
+            : !window.isSecureContext || !navigator.mediaDevices
+              ? "This connection is not secure, so the microphone is blocked. Use the secure (https) link from the PC."
+              : `Microphone could not start (${name}).`);
         go("error");
+        return false;
       }
-    })();
+    };
+    startMicRef.current = startMic;
+    void startMic().then((ok) => { if (ok) go("listening"); });
+
     return () => {
       closedRef.current = true;
       abortRef.current?.abort();
-      proc?.disconnect();
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      void ctxRef.current?.close();
+      micRef.current?.stop();
+      micRef.current = null;
       window.speechSynthesis?.cancel();
       audioRef.current?.pause();
     };
   }, [go, handleUtterance]);
-
   const close = useCallback(() => onClose(convRef.current), [onClose]);
 
   useEffect(() => {
@@ -275,6 +303,7 @@ export function VoiceMode({ conversationId, model, onClose }: {
 
       <div className="voice-transcript">
         {heard && <p className="voice-you"><b>You:</b> {heard}</p>}
+        {did && <p className="voice-did">{did}</p>}
         {reply && <p className="voice-ai"><b>{character.id === "sx-core" ? "SX AI" : character.name}:</b> {reply}</p>}
         {bnWeak && lang !== "en" && (
           <p className="voice-note">Tip: English is understood well. Bangla understanding needs the Bangla speech model (see Settings → Voice).</p>

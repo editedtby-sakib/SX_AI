@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "SX AI"
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.8.0"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     host: str = "127.0.0.1"
     port: int = 3000
+    # Secure (HTTPS) port for the phone, so the iPhone allows its microphone. Only open with Phone Access on.
+    https_port: int = 3443
     data_dir: Path = PROJECT_ROOT / "data"
     frontend_dist: Path = PROJECT_ROOT / "frontend" / "dist"
     ollama_url: str = "http://127.0.0.1:11434"

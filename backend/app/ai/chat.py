@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.ai.actions import ACTION_HELP, TagFilter, live_context, run_actions, strip_tags
 from app.ai.ollama_client import ollama_status
 
 log = logging.getLogger(__name__)
@@ -163,7 +164,7 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
 
     messages = [{"role": "system",
                  "content": system_prompt(prefs["display_name"] or "the user", prefs["selected_character"])
-                   + (VOICE_STYLE if body.voice else "")}]
+                   + (VOICE_STYLE if body.voice else "") + ACTION_HELP + live_context(db)}]
     messages += [{"role": r["role"], "content": r["content"]} for r in reversed(history)]
 
     async def stream() -> AsyncIterator[bytes]:
@@ -173,6 +174,7 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
         yield event({"type": "start", "conversation_id": cid, "model": model})
         parts: list[str] = []
         stats: dict = {}
+        hide_tags = TagFilter()  # action tags are carried out, never shown or read aloud
         try:
             async with httpx.AsyncClient(base_url=config.ollama_url, timeout=httpx.Timeout(10, read=300)) as client:
                 async with client.stream("POST", "/api/chat", json={
@@ -194,7 +196,9 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
                         piece = (chunk.get("message") or {}).get("content", "")
                         if piece:
                             parts.append(piece)
-                            yield event({"type": "token", "text": piece})
+                            visible = hide_tags.feed(piece)
+                            if visible:
+                                yield event({"type": "token", "text": visible})
                         if chunk.get("done"):
                             ns = chunk.get("eval_duration") or 0
                             count = chunk.get("eval_count") or 0
@@ -204,7 +208,13 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
         except (httpx.HTTPError, RuntimeError, json.JSONDecodeError) as exc:
             log.warning("Chat failed: %s", exc)
             yield event({"type": "error", "message": f"Local AI error: {exc}"})
-        reply = "".join(parts).strip()
+        rest = hide_tags.flush()
+        if rest:
+            yield event({"type": "token", "text": rest})
+        raw = "".join(parts)
+        for action in run_actions(db, raw):
+            yield event({"type": "action", **action})
+        reply = strip_tags(raw)
         message_id = None
         if reply:
             with db.connect() as conn:

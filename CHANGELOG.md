@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0 — 2026-12-11
+
+### Added
+- **Talk to SX AI from the iPhone**: a "Talk to SX AI" button in the phone app opens hands-free voice mode with the character's face. SX AI hears you, answers out loud (Bangla with its own voice), and listens again.
+- **Secure phone link (HTTPS, port 3443)**: the iPhone only allows its microphone on a secure page. SX AI makes its own private certificate (data/tls/, never in git). It is limited to home-network addresses, so it can never vouch for a real website. One-time setup in Settings → Phone Access → "Talk from iPhone" (QR, steps, fingerprint). Runs only while Phone Access is on.
+- **First agent actions**: the AI sees real, current PC facts (time, CPU, RAM, GPU, free disk space, today's tasks) and can **add tasks** when asked ("আজকে বিকাল ৪টায় ভিডিও এডিট টাস্ক যোগ করো"). Only this one undoable action exists. It is checked strictly, limited to 3 per reply, never duplicated, hidden from the reply and audited. Nothing else the model writes is ever executed.
+- Voice mode shows "✓ Task added: …" when SX AI did something.
+
+### Changed
+- The phone may now send voice to the PC for understanding (`/api/voice/transcribe`): audio is kept in memory only and never saved.
+- New dependency: `cryptography` (Apache-2.0 / BSD, free), installed in the project's own venv.
 ## 0.7.0 — 2026-12-11
 
 ### Added

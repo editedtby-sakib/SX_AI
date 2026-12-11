@@ -239,3 +239,46 @@ def test_profile_photo_and_app_icon(client):
     assert client.delete("/api/profile/photo").json()["avatar"] == ""
     assert client.get("/api/profile/photo").status_code == 404
     assert client.put("/api/settings", json={"avatar": "eva"}).json()["avatar"] == "eva"
+
+def test_phone_https_certificate(client, tmp_path):
+    """The phone's HTTPS: a CA limited to home-network addresses, a server cert for this PC, public CA download."""
+    from cryptography import x509
+    from app.security.tls import ensure_certs, ca_der
+
+    crt, key = ensure_certs(tmp_path, ["192.168.1.10"])
+    ca = x509.load_der_x509_certificate(ca_der(tmp_path))
+    nc = ca.extensions.get_extension_for_class(x509.NameConstraints).value
+    assert nc.permitted_subtrees and all(isinstance(s, x509.IPAddress) for s in nc.permitted_subtrees)
+    server = x509.load_pem_x509_certificate(crt.read_bytes())
+    ips = [str(i) for i in server.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+           .get_values_for_type(x509.IPAddress)]
+    assert "192.168.1.10" in ips
+    assert ensure_certs(tmp_path, ["192.168.1.10"]) == (crt, key)  # reused, not remade
+    r = client.get("/api/phone/ca.crt")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/x-x509-ca-cert"
+    assert b"PRIVATE" not in r.content
+    c = client.get("/api/phone/cert").json()
+    assert c["url"].endswith("/api/phone/ca.crt") and "<svg" in c["qr_svg"]
+
+
+def test_chat_action_tags_hidden_and_run(client):
+    """Only the ADD_TASK tag is carried out (max 3), and it never shows in the reply."""
+    from app.ai.actions import TagFilter, run_actions, strip_tags
+
+    db = client.app.state.db
+    reply = "Done.\n[[ADD_TASK: Call the client | 9:30]]\n[[RUN: format c:]]"
+    f = TagFilter()
+    shown = "".join(f.feed(reply[i:i + 4]) for i in range(0, len(reply), 4)) + f.flush()
+    assert "ADD_TASK" not in shown and "Call the client" not in shown
+    done = run_actions(db, reply)
+    assert done == [{"kind": "task.add", "title": "Call the client", "time": "09:30", "task_id": done[0]["task_id"]}]
+    assert strip_tags("Hi [[ADD_TASK: x]]") == "Hi"
+    assert len(run_actions(db, "[[ADD_TASK: a]][[ADD_TASK: b]][[ADD_TASK: c]][[ADD_TASK: d]]")) == 3
+
+def test_ai_task_not_duplicated(client):
+    from app.ai.actions import run_actions
+
+    db = client.app.state.db
+    a = run_actions(db, "[[ADD_TASK: Upload video | 21:00]]")
+    b = run_actions(db, "[[ADD_TASK: Upload video | 21:00]]")
+    assert a[0]["task_id"] == b[0]["task_id"]

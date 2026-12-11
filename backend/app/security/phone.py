@@ -23,10 +23,11 @@ from datetime import datetime
 
 import psutil
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from app.database.db import Database
+from app.security.tls import ca_der, ca_fingerprint, ensure_certs
 
 router = APIRouter(prefix="/api/phone", tags=["phone"])
 
@@ -47,11 +48,12 @@ PHONE_API = (
     ("PATCH", "/api/tasks/"),
     ("GET", "/api/voice/status"),
     ("POST", "/api/voice/speak"),  # Bangla read-aloud: phones have no Bangla voice of their own
+    ("POST", "/api/voice/transcribe"),  # talk to SX AI from the phone (audio in memory only, never saved)
 )
 
 # Pages and files a phone may open before it is paired (they hold no data).
 PUBLIC_PATHS = ("/phone", "/favicon.svg", "/sxai.ico", "/manifest.webmanifest", "/apple-touch-icon.png",
-                "/icon-192.png", "/icon-512.png", "/api/phone/claim")
+                "/icon-192.png", "/icon-512.png", "/api/phone/claim", "/api/phone/ca.crt")
 
 CODE_TTL = 600  # seconds
 CODE_TRIES = 5
@@ -166,6 +168,10 @@ def _status(request: Request) -> dict:
         "paired_at": _get(db, "_phone_paired_at"),
         "lan_ip": primary_lan_ip(),
         "port": config.port,
+        "https_port": config.https_port,
+        # the secure address (needed for the iPhone microphone) runs while phone access is on
+        "https_ready": listening_lan and ca_der(config.data_dir) is not None,
+        "ca_fingerprint": ca_fingerprint(config.data_dir),
     }
 
 
@@ -188,8 +194,6 @@ def enable(request: Request, body: EnableRequest) -> dict:
 def pair(request: Request) -> dict:
     """Create a new pairing link (the previous phone link stops working)."""
     _require_pc(request)
-    import segno  # imported here so the rest of SX AI works without it
-
     db = request.app.state.db
     ip = primary_lan_ip()
     if not ip:
@@ -202,12 +206,34 @@ def pair(request: Request) -> dict:
     _set(db, "_phone_token_hash", _hash(token))
     _set(db, "_phone_paired_at", datetime.now().isoformat(timespec="minutes"))
     db.audit("user", "phone.pair", level=3)
-    url = f"http://{ip}:{request.app.state.config.port}/phone#t={token}"
-    qr = segno.make(url, error="m")
+    config = request.app.state.config
+    status = _status(request)
+    # The secure address lets the iPhone use its microphone; plain http still works for typing.
+    base = f"https://{ip}:{config.https_port}" if status["https_ready"] else f"http://{ip}:{config.port}"
+    url = f"{base}/phone#t={token}"
+    return {"url": url, "qr_svg": _qr_svg(url), "code": code, "code_expires_in": CODE_TTL, **status}
+
+
+def _qr_svg(text: str) -> str:
+    import segno  # imported here so the rest of SX AI works without it
+
     # omitsize → a viewBox, so the code scales to its box without being cropped.
     # border=4 is the quiet zone phone cameras need; plain black on white scans best.
-    svg = qr.svg_inline(dark="#000000", light="#ffffff", border=4, omitsize=True)
-    return {"url": url, "qr_svg": svg, "code": code, "code_expires_in": CODE_TTL, **_status(request)}
+    return segno.make(text, error="m").svg_inline(dark="#000000", light="#ffffff", border=4, omitsize=True)
+
+
+@router.get("/cert")
+def cert_setup(request: Request) -> dict:
+    """PC only: QR code for installing the SX AI Home CA on the iPhone (one time), plus its fingerprint."""
+    _require_pc(request)
+    ip = primary_lan_ip()
+    if not ip:
+        raise HTTPException(409, "This PC is not connected to a home network.")
+    config = request.app.state.config
+    if ca_der(config.data_dir) is None:
+        ensure_certs(config.data_dir, lan_addresses())
+    url = f"http://{ip}:{config.port}/api/phone/ca.crt"
+    return {"url": url, "qr_svg": _qr_svg(url), "fingerprint": ca_fingerprint(config.data_dir)}
 
 
 @router.post("/revoke")
@@ -220,6 +246,20 @@ def revoke(request: Request) -> dict:
         _pending.clear()
     db.audit("user", "phone.revoke", level=3)
     return _status(request)
+
+
+@router.get("/ca.crt")
+def ca_certificate(request: Request) -> Response:
+    """The public part of the SX AI Home CA, for the iPhone to install once (no secrets in it)."""
+    data_dir = request.app.state.config.data_dir
+    if ca_der(data_dir) is None:
+        ensure_certs(data_dir, lan_addresses())
+    der = ca_der(data_dir)
+    if der is None:
+        raise HTTPException(503, "Secure phone address is not available on this PC.")
+    request.app.state.db.audit(f"device:{request.client.host if request.client else '?'}", "phone.ca.download")
+    return Response(der, media_type="application/x-x509-ca-cert",
+                    headers={"Content-Disposition": 'attachment; filename="SX-AI-Home-CA.crt"'})
 
 
 @router.get("/hello")

@@ -14,3 +14,4 @@ segno>=1.6
 # local voice (offline): speech-to-text and Bangla speech. Models go in models/ (not in Git)
 faster-whisper>=1.2
 sherpa-onnx>=1.12
+cryptography>=44  # Apache-2.0/BSD: makes the phone's private HTTPS certificate (iPhone mic needs HTTPS)

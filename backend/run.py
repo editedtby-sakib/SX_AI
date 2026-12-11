@@ -6,6 +6,7 @@ import os
 import uvicorn
 
 from app.core.config import get_settings, listen_host
+from app.https_phone import start_https_for_phone
 from app.main import create_app
 
 if __name__ == "__main__":
@@ -20,5 +21,7 @@ if __name__ == "__main__":
     pid_file.write_text(str(os.getpid()), encoding="ascii")
     atexit.register(lambda: pid_file.unlink(missing_ok=True))
 
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port,
+    app = create_app(settings)
+    start_https_for_phone(app, settings)  # the iPhone needs HTTPS for its microphone
+    uvicorn.run(app, host=settings.host, port=settings.port,
                 log_level="warning", access_log=False)

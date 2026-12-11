@@ -88,6 +88,8 @@ export interface ChatMessage {
 export type ChatEvent =
   | { type: "start"; conversation_id: number; model: string }
   | { type: "token"; text: string }
+  /** Something SX AI did for you (for now: added a task). */
+  | { type: "action"; kind: "task.add"; title: string; time: string | null; task_id: number }
   | { type: "done"; message_id: number | null; stats: { tokens?: number; tokens_per_second?: number | null; total_seconds?: number } }
   | { type: "error"; message: string };
 
@@ -198,6 +200,10 @@ export interface PhoneStatus {
   paired_at: string | null;
   lan_ip: string | null;
   port: number;
+  https_port: number;
+  /** The secure address the iPhone needs for its microphone is running. */
+  https_ready: boolean;
+  ca_fingerprint: string | null;
 }
 
 export class ApiError extends Error {
@@ -268,6 +274,7 @@ export const api = {
   /** iPhone Home Screen app: trade the 6-digit code shown on the PC for the pairing token. */
   phoneClaim: (code: string) => request<{ token: string }>("/api/phone/claim", { method: "POST", body: JSON.stringify({ code }) }),
   phoneRevoke: () => request<PhoneStatus>("/api/phone/revoke", { method: "POST" }),
+  phoneCert: () => request<{ url: string; qr_svg: string; fingerprint: string | null }>("/api/phone/cert"),
   phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId }>("/api/phone/hello"),
   audit: (limit = 50) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),
 };

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { Activity, CheckCircle2, Circle, ListChecks, MessageSquarePlus, MessagesSquare, Send, Square, Volume2, VolumeX } from "lucide-react";
+import { Activity, AudioLines, CheckCircle2, Circle, ListChecks, MessageSquarePlus, MessagesSquare, Mic, Send, Square, Volume2, VolumeX } from "lucide-react";
+import { VoiceMode } from "../components/chat/VoiceMode";
 import { api, ApiError, PHONE_TOKEN_KEY, speakBangla, streamChat } from "../services/api";
 import type { ChatMessage, SystemSnapshot, Task } from "../services/api";
 import { bytes, todayIso } from "../services/format";
@@ -115,7 +116,7 @@ export function PhoneApp() {
         </div>
       </header>
       <main className="ph-body">
-        {tab === "chat" && <PhoneChat name={name} avatar={ch.image} />}
+        {tab === "chat" && <PhoneChat name={name} avatar={ch.image} character={character} />}
         {tab === "tasks" && <PhoneTasks />}
         {tab === "pc" && <PhonePc />}
       </main>
@@ -128,7 +129,9 @@ export function PhoneApp() {
   );
 }
 
-function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
+function PhoneChat({ name, avatar, character }: { name: string; avatar: string; character: CharacterId }) {
+  const [voice, setVoice] = useState(false);
+  const [voiceHelp, setVoiceHelp] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cid, setCid] = useState<number | null>(null);
   const [input, setInput] = useState("");
@@ -165,6 +168,9 @@ function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
         else if (ev.type === "token") {
           full += ev.text;
           setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content + ev.text } : x)));
+        } else if (ev.type === "action") {
+          const note = `\n\n✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`;
+          setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content + note } : x)));
         } else if (ev.type === "error") {
           setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content || `⚠ ${ev.message}` } : x)));
         }
@@ -180,6 +186,23 @@ function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
   };
 
   const submit = (e: FormEvent) => { e.preventDefault(); void send(input); };
+
+  /** Talk to SX AI. The iPhone only allows the microphone on the secure (https) address. */
+  const openVoice = () => {
+    unlockAudio(); // this tap lets SX AI's voice be heard
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setVoiceHelp(true); return; }
+    stopSpeech();
+    setVoice(true);
+  };
+  const closeVoice = async (id: number | null) => {
+    setVoice(false);
+    if (id == null) return;
+    setCid(id);
+    try {
+      const r = await api.conversation(id);
+      setMessages(r.messages.map((m) => ({ ...m, id: `s${m.id}` })) as ChatMessage[]);
+    } catch { /* the chat stays as it was */ }
+  };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(input); }
   };
@@ -197,7 +220,9 @@ function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
           <div className="ph-hello">
             <img src={avatar} alt="" />
             <h2>Hi{name ? `, ${name}` : ""}!</h2>
-            <p>Type, or tap the <b>🎤 microphone on your keyboard</b> and speak in বাংলা or English.</p>
+            <p>Tap <b>Talk</b> and just speak in বাংলা or English. SX AI answers out loud.</p>
+            <button className="ph-talk" onClick={openVoice}><Mic size={22} /> Talk to SX AI</button>
+            <p className="ph-muted">Try: “আজকে বিকাল ৪টায় ভিডিও এডিট টাস্ক যোগ করো” or “আমার পিসির অবস্থা কেমন?”</p>
           </div>
         )}
         {messages.map((m) => (
@@ -212,7 +237,23 @@ function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
         ))}
         <div ref={endRef} />
       </div>
+      {voiceHelp && (
+        <div className="ph-voicehelp" role="alert">
+          <b>One-time setup for talking</b>
+          <p>The iPhone only allows the microphone on a secure link. On the PC open SX AI → Settings → Phone Access and follow
+            “Talk from iPhone”: install the SX AI certificate once, then scan the new pairing QR code.</p>
+          <p>Until then you can tap the 🎤 on the keyboard to dictate.</p>
+          <button className="ph-btn" onClick={() => setVoiceHelp(false)}>OK</button>
+        </div>
+      )}
+      {voice && (
+        <VoiceMode conversationId={cid} model={null} onClose={(id) => void closeVoice(id)}
+          characterId={character} player={player} pauseMicWhileSpeaking />
+      )}
       <form className="ph-compose" onSubmit={submit}>
+        <button type="button" className="ph-mic" onClick={openVoice} aria-label="Talk to SX AI" disabled={busy}>
+          <AudioLines size={20} />
+        </button>
         <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} rows={1}
           placeholder="Message SX AI…" maxLength={8000} enterKeyHint="send" />
         {busy

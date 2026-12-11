@@ -283,6 +283,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** The app state, or null outside the PC app (the phone page has no AppProvider). */
+export function useOptionalApp(): AppState | null {
+  return useContext(Ctx);
+}
+
 export function useApp(): AppState {
   const v = useContext(Ctx);
   if (!v) throw new Error("useApp must be used inside AppProvider");

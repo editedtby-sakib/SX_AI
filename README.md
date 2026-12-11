@@ -5,7 +5,7 @@ it works without internet, without any API key and without any subscription. You
 
 > SX AI is a separate project from **SX Studio** (the Premiere Pro extension). They share nothing.
 
-**Current version: 0.7.0 (talking characters, voice from anywhere, app icons, profile picture).** See [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current version: 0.8.0 (talk to SX AI from your iPhone; SX AI can add tasks and read live PC status).** See [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Quick start
 

@@ -27,6 +27,7 @@ import uvicorn  # noqa: E402
 import webview  # noqa: E402
 
 from app.core.config import PROJECT_ROOT, get_settings, listen_host  # noqa: E402
+from app.https_phone import start_https_for_phone  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 log = logging.getLogger("sx_ai.desktop")
@@ -137,6 +138,7 @@ def main() -> None:
                                                log_level="warning", access_log=False))
         thread = threading.Thread(target=server.run, name="sx-ai-server", daemon=True)
         thread.start()
+        start_https_for_phone(app, settings)  # the iPhone needs HTTPS for its microphone
         for _ in range(80):
             if is_running(url):
                 break
