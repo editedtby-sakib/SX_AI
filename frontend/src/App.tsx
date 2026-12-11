@@ -1,0 +1,47 @@
+import { AppProvider, useApp } from "./state/AppContext";
+import { Sidebar } from "./layouts/Sidebar";
+import { TopBar } from "./layouts/TopBar";
+import { CommandPalette } from "./layouts/CommandPalette";
+import { Toasts } from "./components/ui";
+import { Dashboard } from "./pages/Dashboard";
+import { AgentsPage, BrainPage, ComingSoon, SystemMonitor, TaskManager, VoicePage } from "./pages/Pages";
+import { SettingsPage } from "./pages/Settings";
+
+function CurrentPage() {
+  const { page } = useApp();
+  switch (page) {
+    case "dashboard": return <Dashboard />;
+    case "tasks": return <TaskManager />;
+    case "monitor": return <SystemMonitor />;
+    case "brain": return <BrainPage />;
+    case "agents": return <AgentsPage />;
+    case "voice": return <VoicePage />;
+    case "settings": return <SettingsPage />;
+    default: return <ComingSoon id={page} />;
+  }
+}
+
+function Shell() {
+  const { settings, page } = useApp();
+  return (
+    <div className={`app${settings?.sidebar_collapsed ? " app--compact" : ""}`}>
+      <Sidebar />
+      <div className="main">
+        <TopBar />
+        <main className="main-scroll" key={page}>
+          <CurrentPage />
+        </main>
+      </div>
+      <CommandPalette />
+      <Toasts />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <Shell />
+    </AppProvider>
+  );
+}

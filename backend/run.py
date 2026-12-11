@@ -1,0 +1,23 @@
+"""Start SX AI: python run.py  (the launcher run.bat does this for you)."""
+
+import atexit
+import os
+
+import uvicorn
+
+from app.core.config import get_settings
+from app.main import create_app
+
+if __name__ == "__main__":
+    settings = get_settings()
+    if settings.host not in ("127.0.0.1", "localhost"):
+        raise SystemExit("For safety SX AI only listens on 127.0.0.1 in this version.")
+
+    # The PID file lets stop.bat stop exactly this process and nothing else.
+    pid_file = settings.data_dir / "sx_ai.pid"
+    pid_file.parent.mkdir(parents=True, exist_ok=True)
+    pid_file.write_text(str(os.getpid()), encoding="ascii")
+    atexit.register(lambda: pid_file.unlink(missing_ok=True))
+
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port,
+                log_level="warning", access_log=False)

@@ -1,0 +1,180 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { api } from "../services/api";
+import type { AiStatus, Health, UserSettings } from "../services/api";
+import { usePolling } from "../hooks/usePolling";
+import { PAGE_BY_ID } from "../data/navigation";
+import type { PageId } from "../data/navigation";
+
+export type ToastKind = "ok" | "info" | "warn" | "error";
+export interface Toast {
+  id: number;
+  kind: ToastKind;
+  text: string;
+}
+export interface AppNotification {
+  id: number;
+  kind: ToastKind;
+  text: string;
+  at: Date;
+  read: boolean;
+}
+
+interface AppState {
+  page: PageId;
+  navigate: (page: PageId) => void;
+  settings: UserSettings | null;
+  updateSettings: (changes: Partial<UserSettings>) => Promise<void>;
+  health: Health | null;
+  backendOnline: boolean;
+  ai: AiStatus | null;
+  refreshAi: () => Promise<void>;
+  toast: (text: string, kind?: ToastKind) => void;
+  toasts: Toast[];
+  dismissToast: (id: number) => void;
+  notifications: AppNotification[];
+  notify: (text: string, kind?: ToastKind) => void;
+  markAllRead: () => void;
+  clearNotifications: () => void;
+  paletteOpen: boolean;
+  setPaletteOpen: (open: boolean) => void;
+  dataVersion: number;
+  bumpData: () => void;
+}
+
+const Ctx = createContext<AppState | null>(null);
+
+function pageFromHash(): PageId {
+  const id = window.location.hash.replace(/^#\/?/, "") as PageId;
+  return PAGE_BY_ID[id] ? id : "dashboard";
+}
+
+let nextId = 1;
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [page, setPage] = useState<PageId>(pageFromHash);
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [dataVersion, setDataVersion] = useState(0);
+
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const navigate = useCallback((p: PageId) => {
+    if (pageFromHash() !== p) window.location.hash = `/${p}`;
+    setPage(p);
+    document.querySelector(".main-scroll")?.scrollTo({ top: 0 });
+  }, []);
+
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback(
+    (text: string, kind: ToastKind = "info") => {
+      const id = nextId++;
+      setToasts((t) => [...t.slice(-3), { id, kind, text }]);
+      window.setTimeout(() => dismissToast(id), kind === "error" ? 7000 : 4200);
+    },
+    [dismissToast],
+  );
+
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const notify = useCallback((text: string, kind: ToastKind = "info") => {
+    if (settingsRef.current && !settingsRef.current.notifications_enabled) return;
+    setNotifications((n) => [{ id: nextId++, kind, text, at: new Date(), read: false }, ...n].slice(0, 50));
+  }, []);
+
+  // Backend health every 5s — this is the real "PC Connected" signal.
+  const healthPoll = usePolling(api.health, 5000);
+  const backendOnline = !!healthPoll.data && !healthPoll.error;
+
+  // Local AI status every 15s.
+  const aiPoll = usePolling(api.aiStatus, 15000);
+
+  // Announce real state changes in the notification center.
+  const prevOnline = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (healthPoll.loading) return;
+    if (prevOnline.current !== null && prevOnline.current !== backendOnline) {
+      notify(backendOnline ? "SX AI backend reconnected." : "Lost connection to the SX AI backend.",
+        backendOnline ? "ok" : "error");
+    }
+    prevOnline.current = backendOnline;
+  }, [backendOnline, healthPoll.loading, notify]);
+
+  const prevOllama = useRef<boolean | null>(null);
+  useEffect(() => {
+    const running = aiPoll.data?.local.running;
+    if (running === undefined) return;
+    if (prevOllama.current === null) {
+      notify(running ? `Local AI ready — Ollama ${aiPoll.data?.local.version}, ${aiPoll.data?.local.models.length} model(s) installed.`
+        : "Local AI (Ollama) is not running. Start Ollama to use local AI.", running ? "ok" : "warn");
+    } else if (prevOllama.current !== running) {
+      notify(running ? "Ollama started — local AI is available." : "Ollama stopped — local AI unavailable.",
+        running ? "ok" : "warn");
+    }
+    prevOllama.current = running;
+  }, [aiPoll.data, notify]);
+
+  useEffect(() => {
+    api.settings().then(setSettings).catch(() => toast("Could not load settings from the backend.", "error"));
+  }, [toast]);
+
+  const updateSettings = useCallback(
+    async (changes: Partial<UserSettings>) => {
+      const previous = settingsRef.current;
+      if (previous) setSettings({ ...previous, ...changes }); // optimistic
+      try {
+        setSettings(await api.updateSettings(changes));
+      } catch (e) {
+        setSettings(previous);
+        toast(`Setting was not saved: ${(e as Error).message}`, "error");
+        throw e;
+      }
+    },
+    [toast],
+  );
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("no-motion", settings ? !settings.animations_enabled : false);
+    document.documentElement.lang = settings?.language === "bn" ? "bn" : "en";
+  }, [settings]);
+
+  const value = useMemo<AppState>(
+    () => ({
+      page,
+      navigate,
+      settings,
+      updateSettings,
+      health: healthPoll.data,
+      backendOnline,
+      ai: aiPoll.data,
+      refreshAi: aiPoll.refresh,
+      toast,
+      toasts,
+      dismissToast,
+      notifications,
+      notify,
+      markAllRead: () => setNotifications((n) => n.map((x) => ({ ...x, read: true }))),
+      clearNotifications: () => setNotifications([]),
+      paletteOpen,
+      setPaletteOpen,
+      dataVersion,
+      bumpData: () => setDataVersion((v) => v + 1),
+    }),
+    [page, navigate, settings, updateSettings, healthPoll.data, backendOnline, aiPoll.data, aiPoll.refresh,
+      toast, toasts, dismissToast, notifications, notify, paletteOpen, dataVersion],
+  );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useApp(): AppState {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useApp must be used inside AppProvider");
+  return v;
+}

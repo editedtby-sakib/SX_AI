@@ -1,0 +1,93 @@
+/* SX AI design tokens — the single source of truth for colors, type, spacing, radius, shadow. */
+:root {
+  /* Foundation */
+  --bg-0: #03040b;
+  --bg-1: #070818;
+  --bg-2: #0b0d24;
+  --surface: rgba(14, 16, 42, 0.58);
+  --surface-strong: rgba(18, 20, 52, 0.82);
+  --surface-hover: rgba(30, 30, 78, 0.6);
+  --surface-inset: rgba(6, 7, 22, 0.6);
+
+  /* Accents */
+  --violet-300: #c4b5fd;
+  --violet-400: #a78bfa;
+  --violet-500: #8b5cf6;
+  --violet-600: #7c3aed;
+  --purple-500: #a855f7;
+  --magenta-400: #e879f9;
+  --blue-400: #60a5fa;
+  --blue-500: #3b82f6;
+  --cyan-300: #67e8f9;
+  --cyan-400: #22d3ee;
+
+  /* Status */
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --danger: #f43f5e;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+  --idle: #64748b;
+  --idle-soft: rgba(100, 116, 139, 0.16);
+
+  /* Text */
+  --text-1: #f1f2ff;
+  --text-2: #b9bce6;
+  --text-3: #7d80ad;
+  --text-accent: #d8b4fe;
+
+  /* Borders */
+  --border: rgba(139, 92, 246, 0.22);
+  --border-strong: rgba(167, 139, 250, 0.45);
+  --border-blue: rgba(96, 165, 250, 0.35);
+
+  /* Gradients */
+  --grad-primary: linear-gradient(90deg, #7c3aed 0%, #a855f7 55%, #c084fc 100%);
+  --grad-cool: linear-gradient(90deg, #3b82f6 0%, #8b5cf6 100%);
+  --grad-cyan: linear-gradient(90deg, #22d3ee 0%, #3b82f6 100%);
+  --grad-text: linear-gradient(90deg, #f0abfc 0%, #c084fc 50%, #818cf8 100%);
+
+  /* Typography */
+  --font-sans: "Inter Variable", "Noto Sans Bengali", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Exo 2 Variable", "Inter Variable", "Noto Sans Bengali", sans-serif;
+  --fs-xs: 11px;
+  --fs-sm: 12.5px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 19px;
+  --fs-2xl: 24px;
+  --fs-3xl: 32px;
+
+  /* Spacing (4px scale) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Radius */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-pill: 999px;
+
+  /* Shadows & glows */
+  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --glow-violet: 0 0 0 1px rgba(168, 85, 247, 0.5), 0 0 22px rgba(168, 85, 247, 0.35);
+  --glow-blue: 0 0 18px rgba(59, 130, 246, 0.35);
+  --glow-cyan: 0 0 18px rgba(34, 211, 238, 0.35);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 140ms;
+  --t-med: 240ms;
+
+  /* Layout */
+  --sidebar-w: 248px;
+  --sidebar-w-compact: 78px;
+  --topbar-h: 64px;
+}

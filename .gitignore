@@ -1,0 +1,27 @@
+# Secrets and local config
+.env
+*.env.local
+
+# Personal data (database, logs, memory, backups) — never commit
+data/*
+!data/README.md
+
+# AI models (large files)
+models/*
+!models/README.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node / frontend build
+node_modules/
+frontend/dist/
+
+# OS / editors
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
