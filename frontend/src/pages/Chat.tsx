@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { Bot, Cpu, MessageSquarePlus, Power, Search, Send, Square, Trash2, Volume2 } from "lucide-react";
+import { AudioLines, Bot, Cpu, MessageSquarePlus, Power, Search, Send, Square, Trash2, Volume2 } from "lucide-react";
+import { VoiceMode } from "../components/chat/VoiceMode";
 import { api, ApiError, streamChat } from "../services/api";
 import type { ChatMessage, Conversation } from "../services/api";
 import { bytes } from "../services/format";
@@ -36,6 +37,7 @@ export function ChatPage() {
   const [filter, setFilter] = useState("");
   const [model, setModel] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState<Conversation | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -255,6 +257,10 @@ export function ChatPage() {
               onChange={(e) => setInput(e.target.value)} onKeyDown={onKey}
               placeholder={running ? "Message SX AI…  (Enter to send, Shift+Enter for a new line)" : "Start Ollama to chat"}
               aria-label="Message" />
+            <button className="btn btn--ghost chat-voice" onClick={() => { stopSpeaking(); setVoiceOpen(true); }}
+              disabled={busy || !running} data-tip="Voice mode: talk and SX AI talks back" aria-label="Start voice mode">
+              <AudioLines size={18} />
+            </button>
             {busy ? (
               <button className="btn btn--ghost chat-send" onClick={stop}><Square size={16} /> Stop</button>
             ) : (
@@ -268,6 +274,14 @@ export function ChatPage() {
           </div>
         </section>
       </div>
+
+      {voiceOpen && (
+        <VoiceMode conversationId={activeId} model={model || null} onClose={(cid) => {
+          setVoiceOpen(false);
+          void loadList();
+          if (cid !== null) void api.conversation(cid).then((d) => { setActiveId(cid); setMessages(d.messages); }).catch(() => undefined);
+        }} />
+      )}
 
       <Modal open={!!confirmDelete} title="Delete this chat?" onClose={() => setConfirmDelete(null)}
         actions={<>

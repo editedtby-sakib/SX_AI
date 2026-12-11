@@ -41,10 +41,18 @@ def system_prompt(owner: str, character: str) -> str:
     )
 
 
+VOICE_STYLE = (
+    " This is a spoken voice conversation: your reply will be read aloud. Answer in 1-3 short, natural "
+    "sentences. No lists, headings, markdown, emoji or code. If the user speaks Bengali, answer only in "
+    "Bengali script (avoid English words where a Bengali word exists)."
+)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     conversation_id: int | None = None
     model: str | None = Field(default=None, max_length=200)
+    voice: bool = False  # spoken conversation: short replies, no formatting
 
 
 class RenameRequest(BaseModel):
@@ -152,7 +160,8 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
             (cid, HISTORY_TURNS)).fetchall()
 
     messages = [{"role": "system",
-                 "content": system_prompt(prefs["display_name"] or "the user", prefs["selected_character"])}]
+                 "content": system_prompt(prefs["display_name"] or "the user", prefs["selected_character"])
+                   + (VOICE_STYLE if body.voice else "")}]
     messages += [{"role": r["role"], "content": r["content"]} for r in reversed(history)]
 
     async def stream() -> AsyncIterator[bytes]:

@@ -1,0 +1,278 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Mic, MicOff, X } from "lucide-react";
+import { ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
+import type { VoiceStatus } from "../../services/api";
+
+/*
+ * Hands-free voice conversation, like ChatGPT voice mode:
+ *   listen → (you stop talking) → understand → think → speak the reply → listen again.
+ * Everything runs on this PC. Audio stays in memory and is sent only to SX AI's own local server.
+ */
+
+type Phase = "starting" | "listening" | "hearing" | "understanding" | "thinking" | "speaking" | "paused" | "error";
+type Lang = "auto" | "bn" | "en";
+
+const LABEL: Record<Phase, string> = {
+  starting: "Starting microphone…",
+  listening: "Listening… just talk",
+  hearing: "Hearing you…",
+  understanding: "Understanding…",
+  thinking: "Thinking…",
+  speaking: "Speaking — tap the circle to interrupt",
+  paused: "Paused — tap the mic to continue",
+  error: "",
+};
+
+const RATE = 16000;
+const SILENCE_MS = 1300; // this much quiet after speech = you finished (short pauses between sentences are fine)
+const MIN_SPEECH_MS = 350;
+const MAX_SPEECH_MS = 30000;
+const PREROLL_MS = 300;
+
+function toWav(chunks: Float32Array[], inRate: number): Blob {
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const all = new Float32Array(total);
+  let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = inRate / RATE;
+  const n = Math.floor(total / ratio);
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const str = (p: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    // average the source samples that fall into this output sample (simple low-pass + resample)
+    const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio));
+    let s = 0;
+    for (let j = a; j < b && j < total; j++) s += all[j];
+    const x = Math.max(-1, Math.min(1, s / (b - a)));
+    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+const hasBangla = (t: string) => /[ঀ-৿]/.test(t);
+
+export function VoiceMode({ conversationId, model, onClose }: {
+  conversationId: number | null;
+  model: string | null;
+  onClose: (conversationId: number | null) => void;
+}) {
+  const [phase, setPhase] = useState<Phase>("starting");
+  const [error, setError] = useState("");
+  const [level, setLevel] = useState(0);
+  const [heard, setHeard] = useState("");
+  const [reply, setReply] = useState("");
+  const [lang, setLang] = useState<Lang>("auto");
+  const [status, setStatus] = useState<VoiceStatus | null>(null);
+
+  const phaseRef = useRef<Phase>("starting");
+  const convRef = useRef<number | null>(conversationId);
+  const langRef = useRef<Lang>("auto");
+  const ctxRef = useRef<AudioContext | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const closedRef = useRef(false);
+
+  const go = useCallback((p: Phase) => { phaseRef.current = p; setPhase(p); }, []);
+  useEffect(() => { langRef.current = lang; }, [lang]);
+
+  const stopVoice = useCallback(() => {
+    window.speechSynthesis?.cancel();
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+  }, []);
+
+  /** Speaks the reply; resolves when finished or interrupted. */
+  const say = useCallback(async (text: string) => {
+    if (!text.trim() || closedRef.current) return;
+    if (hasBangla(text)) {
+      const blob = await speakBangla(text);
+      if (closedRef.current || phaseRef.current !== "speaking") return;
+      const url = URL.createObjectURL(blob);
+      const a = new Audio(url);
+      audioRef.current = a;
+      await new Promise<void>((done) => {
+        a.onended = a.onerror = a.onpause = () => done();
+        void a.play().catch(() => done());
+      });
+      URL.revokeObjectURL(url);
+    } else if ("speechSynthesis" in window) {
+      await new Promise<void>((done) => {
+        const u = new SpeechSynthesisUtterance(text.replace(/[*_`#>]/g, ""));
+        const v = window.speechSynthesis.getVoices().find((x) => x.localService && x.lang.startsWith("en"));
+        if (v) u.voice = v;
+        u.onend = u.onerror = () => done();
+        window.speechSynthesis.speak(u);
+      });
+    }
+  }, []);
+
+  /** One turn: recognised speech → reply → speak → back to listening. */
+  const handleUtterance = useCallback(async (wav: Blob) => {
+    go("understanding");
+    try {
+      const l = langRef.current;
+      const t = await transcribe(wav, l === "auto" ? undefined : l);
+      if (closedRef.current) return;
+      const said = t.text.trim();
+      if (said.length < 2) { go("listening"); return; } // just noise
+      setHeard(said);
+      setReply("");
+      go("thinking");
+      let full = "";
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      await streamChat({ message: said, conversation_id: convRef.current, model, voice: true }, (ev) => {
+        if (ev.type === "start") convRef.current = ev.conversation_id;
+        else if (ev.type === "token") { full += ev.text; setReply(full); }
+        else if (ev.type === "error") throw new ApiError(500, ev.message);
+      }, ctrl.signal);
+      abortRef.current = null;
+      if (closedRef.current || phaseRef.current !== "thinking") return;
+      go("speaking");
+      await say(full);
+      if (!closedRef.current && (phaseRef.current as Phase) === "speaking") go("listening");
+    } catch (e) {
+      if (closedRef.current || (e as Error).name === "AbortError") return;
+      setError(e instanceof ApiError ? e.message : "Something went wrong. Tap the mic to try again.");
+      go("paused");
+    }
+  }, [go, model, say]);
+
+  // Microphone + "is the user talking?" detector.
+  useEffect(() => {
+    closedRef.current = false;
+    let proc: ScriptProcessorNode | null = null;
+    void voiceStatus().then(setStatus).catch(() => undefined);
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        });
+        if (closedRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+        streamRef.current = stream;
+        const ctx = new AudioContext();
+        ctxRef.current = ctx;
+        const src = ctx.createMediaStreamSource(stream);
+        proc = ctx.createScriptProcessor(4096, 1, 1);
+        const frameMs = (4096 / ctx.sampleRate) * 1000;
+        let floor = 0.01;
+        let pre: Float32Array[] = [];
+        let rec: Float32Array[] = [];
+        let speechMs = 0, quietMs = 0, lastLevel = 0;
+        proc.onaudioprocess = (ev) => {
+          const x = new Float32Array(ev.inputBuffer.getChannelData(0));
+          let sum = 0;
+          for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
+          const rms = Math.sqrt(sum / x.length);
+          const now = performance.now();
+          if (now - lastLevel > 60) { setLevel(Math.min(1, rms * 12)); lastLevel = now; }
+          const p = phaseRef.current;
+          if (p !== "listening" && p !== "hearing") { pre = []; return; } // not listening while SX AI talks
+          const threshold = Math.max(0.015, floor * 3);
+          if (p === "listening") {
+            if (rms < threshold) floor = floor * 0.95 + rms * 0.05; // learn the room's background noise
+            pre.push(x);
+            while (pre.length * frameMs > PREROLL_MS) pre.shift();
+            if (rms > threshold) { rec = [...pre]; speechMs = frameMs; quietMs = 0; go("hearing"); }
+            return;
+          }
+          rec.push(x);
+          if (rms > threshold) { speechMs += frameMs; quietMs = 0; } else quietMs += frameMs;
+          if (quietMs >= SILENCE_MS || speechMs + quietMs >= MAX_SPEECH_MS) {
+            const chunks = rec;
+            rec = []; pre = [];
+            if (speechMs < MIN_SPEECH_MS) { go("listening"); return; } // a cough or click
+            void handleUtterance(toWav(chunks, ctx.sampleRate));
+          }
+        };
+        src.connect(proc);
+        proc.connect(ctx.destination);
+        go("listening");
+      } catch (e) {
+        const name = (e as Error).name;
+        setError(name === "NotFoundError" || name === "OverconstrainedError"
+          ? "No microphone found. Plug the microphone into the pink jack on the back of the PC, then open voice mode again."
+          : name === "NotAllowedError"
+            ? "Microphone permission was blocked. Allow the microphone for SX AI, then open voice mode again."
+            : `Microphone could not start (${name}).`);
+        go("error");
+      }
+    })();
+    return () => {
+      closedRef.current = true;
+      abortRef.current?.abort();
+      proc?.disconnect();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      void ctxRef.current?.close();
+      window.speechSynthesis?.cancel();
+      audioRef.current?.pause();
+    };
+  }, [go, handleUtterance]);
+
+  const close = useCallback(() => onClose(convRef.current), [onClose]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+
+  const tapOrb = () => {
+    if (phase === "speaking" || phase === "thinking") {
+      abortRef.current?.abort();
+      stopVoice();
+      go("listening");
+    }
+  };
+  const toggleMute = () => {
+    if (phase === "error") return;
+    if (phase === "paused") { setError(""); go("listening"); }
+    else { abortRef.current?.abort(); stopVoice(); go("paused"); }
+  };
+
+  const scale = phase === "hearing" || phase === "listening" ? 1 + level * 0.35 : 1;
+  const bnWeak = status && status.stt_ready && !status.bangla_stt_tuned;
+
+  return (
+    <div className="voice-mode" role="dialog" aria-label="Voice conversation">
+      <div className="voice-top">
+        <div className="voice-lang" role="group" aria-label="Language you speak">
+          {(["auto", "bn", "en"] as Lang[]).map((l) => (
+            <button key={l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>
+              {l === "auto" ? "Auto" : l === "bn" ? "বাংলা" : "English"}
+            </button>
+          ))}
+        </div>
+        <span className="voice-private">🔒 Offline · nothing is recorded or uploaded</span>
+      </div>
+
+      <button className={`voice-orb voice-orb--${phase}`} style={{ transform: `scale(${scale})` }} onClick={tapOrb}
+        aria-label={phase === "speaking" ? "Interrupt" : "Voice status"}>
+        <span className="voice-orb-core" />
+      </button>
+
+      <p className="voice-phase" aria-live="polite">{phase === "error" || (phase === "paused" && error) ? error : LABEL[phase]}</p>
+
+      <div className="voice-transcript">
+        {heard && <p className="voice-you"><b>You:</b> {heard}</p>}
+        {reply && <p className="voice-ai"><b>SX AI:</b> {reply}</p>}
+        {bnWeak && lang !== "en" && (
+          <p className="voice-note">Tip: English is understood well. Bangla understanding needs the Bangla speech model (see Settings → Voice).</p>
+        )}
+      </div>
+
+      <div className="voice-controls">
+        <button className={`voice-btn ${phase === "paused" ? "is-off" : ""}`} onClick={toggleMute} disabled={phase === "error"}
+          aria-label={phase === "paused" ? "Resume listening" : "Pause listening"}>
+          {phase === "paused" ? <MicOff size={24} /> : <Mic size={24} />}
+        </button>
+        <button className="voice-btn voice-btn--end" onClick={close} aria-label="End voice mode"><X size={26} /></button>
+      </div>
+    </div>
+  );
+}

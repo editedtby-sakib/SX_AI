@@ -5,7 +5,7 @@ it works without internet, without any API key and without any subscription. You
 
 > SX AI is a separate project from **SX Studio** (the Premiere Pro extension). They share nothing.
 
-**Current version: 0.4.0 (phone access).** See [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current version: 0.5.0 (voice mode).** See [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Quick start
 
@@ -21,6 +21,7 @@ SX AI opens in its own Windows window (not a browser tab). Opening it again brin
 ## What works today
 
 - **AI Chat**: talk to SX AI in Bengali or English, fully offline, with streaming replies and saved history
+- **Voice mode**: talk to SX AI hands-free like a phone call (AI Chat → sound-wave button). Speech is understood and spoken fully offline; audio is never saved
 - **Phone Access**: use SX AI from your phone on home Wi-Fi (Settings → Phone Access → scan the QR code)
 - Premium dashboard following the reference design (`docs/design/reference.png`)
 - **Real** live CPU, RAM, GPU, VRAM, storage and network figures

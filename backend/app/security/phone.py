@@ -41,6 +41,8 @@ PHONE_API = (
     ("GET", "/api/tasks"),
     ("POST", "/api/tasks"),
     ("PATCH", "/api/tasks/"),
+    ("GET", "/api/voice/status"),
+    ("POST", "/api/voice/speak"),  # Bangla read-aloud: phones have no Bangla voice of their own
 )
 
 

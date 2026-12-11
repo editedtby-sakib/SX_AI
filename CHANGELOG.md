@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0 — 2026-12-11
+
+### Added
+- **Voice mode** (AI Chat → sound-wave button): hands-free conversation. Talk; SX AI notices when you stop, understands, answers in 1–3 short sentences and says it out loud, then listens again. Tap the circle to interrupt, mic button to pause, Esc or the red button to end. The conversation is saved in the chat like typed messages.
+- Offline speech-to-text: `POST /api/voice/transcribe` (faster-whisper, model in `models/whisper`). Audio is handled in memory only, never saved.
+- Offline Bangla speech: `POST /api/voice/speak` (Meta MMS Bangla via sherpa-onnx); English uses the Windows voice. Phones may use `/api/voice/speak` for Bangla read-aloud.
+- Settings → Voice shows voice mode and model status.
+
+### Known limits
+- The Whisper small model understands English well but not Bangla; a Bangla-tuned model is needed for Bangla speech input.
+- Speech-to-text runs on the CPU (~2–4 s per sentence); the GPU needs the CUDA cuBLAS/cuDNN libraries.
+- Voice mode needs a microphone on the PC (rear pink jack); not yet available on the phone (needs HTTPS).
+
 ## 0.4.2 — 2026-12-11
 
 ### Added

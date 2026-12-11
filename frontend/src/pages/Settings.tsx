@@ -4,8 +4,8 @@ import {
   Palette, RefreshCw, Save, Settings as SettingsIcon, Shield, Smartphone, Workflow, AudioLines,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { api } from "../services/api";
-import type { AuditEntry, UserSettings } from "../services/api";
+import { api, voiceStatus } from "../services/api";
+import type { AuditEntry, UserSettings, VoiceStatus } from "../services/api";
 import { useApp } from "../state/AppContext";
 import { Toggle } from "../components/ui";
 import { PageHead } from "./Pages";
@@ -51,6 +51,8 @@ export function SettingsPage() {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
 
   useEffect(() => { if (settings) setDraft({ display_name: settings.display_name, owner_title: settings.owner_title, weather_city: settings.weather_city }); }, [settings]);
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  useEffect(() => { if (cat === "voice") voiceStatus().then(setVoice).catch(() => setVoice(null)); }, [cat]);
   useEffect(() => { if (cat === "logs") api.audit(100).then((r) => setAudit(r.entries)).catch(() => setAudit([])); }, [cat]);
 
   if (!settings) return <div><PageHead id="settings" /><div className="skeleton" style={{ height: 200 }} /></div>;
@@ -166,11 +168,20 @@ export function SettingsPage() {
               <Row title="Voice, speed and pitch" hint={`Voice: ${settings.tts_voice ? settings.tts_voice.replace(/^Microsoft\s+/, "") : "Windows default"} · speed ${settings.tts_rate.toFixed(1)}× · pitch ${settings.tts_pitch.toFixed(1)}`}>
                 <button className="btn btn--ghost" onClick={() => navigate("voice")}>Open Voice Studio</button>
               </Row>
+              <Row title="Voice mode (talk to SX AI)" hint="AI Chat → the sound-wave button. Talk, SX AI answers out loud, then listens again. Runs fully offline; audio is never saved.">
+                <button className="btn btn--primary" onClick={() => navigate("chat")}>Open AI Chat</button>
+              </Row>
+              <Row title="Understanding speech" hint={voice?.stt_ready ? (voice.bangla_stt_tuned ? "Bangla-tuned Whisper model: Bangla and English." : "Whisper small: English is understood well; Bangla needs the Bangla speech model.") : "Speech-to-text model not installed (models\\whisper)."}>
+                <span className={`chip ${voice?.stt_ready ? "chip--ok" : "chip--warn"}`}>{voice?.stt_ready ? `Ready · ${voice.stt_model}` : "Not installed"}</span>
+              </Row>
+              <Row title="Bangla voice" hint="Meta MMS Bangla voice, on this PC. Free for personal use (CC BY-NC 4.0). English replies use the Windows voice above.">
+                <span className={`chip ${voice?.tts_bn_ready ? "chip--ok" : "chip--warn"}`}>{voice?.tts_bn_ready ? "Ready" : "Not installed"}</span>
+              </Row>
             </>
           )}
 
           {cat === "mic" && (
-            <Row title="Microphone test" hint="Uses your default Windows microphone. Nothing is recorded. Microphone selection arrives in Phase 6.">
+            <Row title="Microphone test" hint="Uses your default Windows microphone. Nothing is recorded. If no microphone is found, plug it into the pink jack on the back of the PC.">
               <button className="btn btn--ghost" onClick={() => navigate("voice")}>Test in Voice Studio</button>
             </Row>
           )}

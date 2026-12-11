@@ -188,3 +188,16 @@ def test_phone_access_security(client):
     # Refusals are audited.
     entries = client.get("/api/audit").json()["entries"]
     assert any(e["action"] == "phone.refused" for e in entries)
+
+
+def test_voice_endpoints(client):
+    """Local voice API: status shape, bad input rejected, Bangla speech returns a WAV (if the model is installed)."""
+    s = client.get("/api/voice/status").json()
+    assert {"stt_ready", "tts_bn_ready", "bangla_stt_tuned"} <= s.keys()
+    if s["stt_ready"]:
+        assert client.post("/api/voice/transcribe", content=b"not audio").status_code == 400
+        assert client.post("/api/voice/transcribe", content=b"").status_code == 400
+    if s["tts_bn_ready"]:
+        assert client.post("/api/voice/speak", json={"text": "hello only english"}).status_code == 400
+        r = client.post("/api/voice/speak", json={"text": "**হ্যালো!** আমি এসএক্স এআই।"})
+        assert r.status_code == 200 and r.content[:4] == b"RIFF"

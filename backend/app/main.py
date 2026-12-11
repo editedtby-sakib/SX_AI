@@ -18,6 +18,7 @@ from app.core.logging_setup import setup_logging
 from app.core.settings_store import SettingsStore
 from app.database.db import Database
 from app.security import phone
+from app.voice import routes as voice
 
 log = logging.getLogger("sx_ai")
 
@@ -64,6 +65,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
     app.include_router(weather.router)
     app.include_router(chat.router)
     app.include_router(phone.router)
+    app.include_router(voice.router)
 
     system_info.prime()
 

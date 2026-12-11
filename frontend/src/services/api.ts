@@ -264,7 +264,7 @@ export const api = {
 
 /** Streams a local AI reply. Calls onEvent for every event; resolves when the reply is finished. */
 export async function streamChat(
-  body: { message: string; conversation_id?: number | null; model?: string | null },
+  body: { message: string; conversation_id?: number | null; model?: string | null; voice?: boolean },
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -293,4 +293,53 @@ export async function streamChat(
       if (line) onEvent(JSON.parse(line) as ChatEvent);
     }
   }
+}
+// ---------- Local voice (speech-to-text + Bangla speech), all on this PC ----------
+
+export interface VoiceStatus {
+  stt_ready: boolean;
+  stt_model: string | null;
+  stt_loaded: boolean;
+  stt_device: string | null;
+  bangla_stt_tuned: boolean;
+  tts_bn_ready: boolean;
+  tts_bn_loaded: boolean;
+}
+
+export interface Transcript {
+  text: string;
+  language: string;
+  language_probability: number;
+  seconds: number;
+}
+
+export async function voiceStatus(): Promise<VoiceStatus> {
+  const res = await fetch("/api/voice/status", { headers: authHeaders(false) });
+  if (!res.ok) throw new ApiError(res.status, "Voice status unavailable");
+  return res.json();
+}
+
+async function voiceFail(res: Response, fallback: string): Promise<never> {
+  let detail = fallback;
+  try { detail = (await res.json()).detail ?? fallback; } catch { /* not JSON */ }
+  throw new ApiError(res.status, typeof detail === "string" ? detail : fallback);
+}
+
+/** Sends a 16 kHz mono WAV recording; returns what was said. The audio is not saved. */
+export async function transcribe(wav: Blob, language?: "bn" | "en"): Promise<Transcript> {
+  const q = language ? `?language=${language}` : "";
+  const res = await fetch(`/api/voice/transcribe${q}`, {
+    method: "POST", headers: { ...authHeaders(false), "Content-Type": "audio/wav" }, body: wav,
+  });
+  if (!res.ok) return voiceFail(res, "Could not understand the audio");
+  return res.json();
+}
+
+/** Bangla text → spoken WAV (local Bangla voice). */
+export async function speakBangla(text: string, speed = 1): Promise<Blob> {
+  const res = await fetch("/api/voice/speak", {
+    method: "POST", headers: authHeaders(true), body: JSON.stringify({ text, speed }),
+  });
+  if (!res.ok) return voiceFail(res, "Bangla voice failed");
+  return res.blob();
 }

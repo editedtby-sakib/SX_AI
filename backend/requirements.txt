@@ -11,3 +11,6 @@ pywebview>=5.0
 # development / tests
 pytest>=8.0
 segno>=1.6
+# local voice (offline): speech-to-text and Bangla speech. Models go in models/ (not in Git)
+faster-whisper>=1.2
+sherpa-onnx>=1.12
