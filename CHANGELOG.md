@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 — 2026-12-11
+
+### Fixed
+- iPhone showed "This Connection Is Not Private": the pairing QR opened the secure address before the SX AI certificate was installed. The QR now opens the plain address, which always works; tapping **Talk** on the phone walks through the one-time certificate setup right on the iPhone (Get certificate → install → trust → Open secure SX AI).
+- The Home Screen app said the code was not valid: the code was single-use and Safari had already used it. The same code now works in Safari, the Home Screen app and the secure page (3 uses, still 10 minutes and 5 wrong tries).
+- The phone kept showing an old version (no **All** tab): the phone page now reloads itself when SX AI on the PC is updated.
+
 ## 0.9.0 — 2026-12-11
 
 ### Added

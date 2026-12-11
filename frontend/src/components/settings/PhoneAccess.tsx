@@ -90,7 +90,7 @@ export function PhoneAccess() {
               <div className="phone-code" aria-label="Pairing code">
                 <span>Code for the Home Screen app</span>
                 <strong>{qr.code.slice(0, 3)} {qr.code.slice(3)}</strong>
-                <small>Works once, for 10 minutes.</small>
+                <small>Works for 10 minutes (in Safari and the Home Screen app).</small>
               </div>
               <p className="muted" style={{ fontSize: 12 }}>
                 This code is a private key to your SX AI. Don't share a screenshot of it. It is shown only now; press
@@ -136,7 +136,7 @@ export function PhoneAccess() {
                 <li>Scan this code with the iPhone <b>Camera</b> and open the link. Tap <b>Allow</b> to download the profile.</li>
                 <li>Open iPhone <b>Settings</b> → <b>Profile Downloaded</b> (top) → <b>Install</b> → enter your iPhone passcode → <b>Install</b>.</li>
                 <li><b>Settings</b> → <b>General</b> → <b>About</b> → <b>Certificate Trust Settings</b> → turn on <b>SX AI Home CA</b>.</li>
-                <li>Back here, press <b>Pair again</b> and scan the new pairing code. The link now starts with <code>https</code>.</li>
+                <li>In the SX AI phone app tap <b>Talk to SX AI</b> → <b>Open secure SX AI</b>, then Share → <b>Add to Home Screen</b> again.</li>
                 <li>In the SX AI phone app tap <b>Talk to SX AI</b> and allow the microphone. Speak; SX AI answers out loud.</li>
               </ol>
               <p className="muted" style={{ fontSize: 12 }}>

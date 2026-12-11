@@ -408,3 +408,8 @@ body:has(.ph) {
 .ph .voice-orb { width: 200px; height: 200px; flex: none; margin-top: 6px; }
 .ph .voice-transcript { flex: 1; min-height: 0; max-height: none; }
 .ph .voice-controls { flex: none; }
+/* one-time talk setup on the phone */
+.ph-voicehelp { max-height: 62dvh; overflow-y: auto; }
+.ph-voicehelp ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 10px; color: var(--text-2); }
+.ph-btn--link { display: inline-block; text-decoration: none; margin: 2px 0 4px; color: #fff !important; }
+.ph-btn--ghost { background: transparent; border: 1px solid var(--border-strong); }

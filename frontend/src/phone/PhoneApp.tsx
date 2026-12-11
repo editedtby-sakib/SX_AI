@@ -76,6 +76,7 @@ export function PhoneApp() {
   const setFull = (v: boolean) => { sessionStorage.setItem("sxai_phone_full", v ? "1" : "0"); setFullState(v); };
   const [fullAllowed, setFullAllowed] = useState(false);
 
+  useAutoUpdate();
   const check = useCallback(async () => {
     if (!localStorage.getItem(PHONE_TOKEN_KEY)) { setLink("unpaired"); return; }
     try {
@@ -152,6 +153,60 @@ export function PhoneApp() {
       </nav>
     </div>
   );
+}
+
+/** One-time setup so the iPhone allows the microphone: install SX AI's certificate, then open the secure page. */
+function TalkSetup({ onClose }: { onClose: () => void }) {
+  const [port, setPort] = useState<number | null>(null);
+  useEffect(() => { void api.phoneHello().then((h) => setPort(h.https_port)).catch(() => {}); }, []);
+  const secure = port ? `https://${location.hostname}:${port}/phone#t=${encodeURIComponent(localStorage.getItem(PHONE_TOKEN_KEY) ?? "")}` : null;
+  if (location.protocol === "https:") {
+    return (
+      <div className="ph-voicehelp" role="alert">
+        <b>The microphone is not available</b>
+        <p>Allow the microphone for this page: Settings → Apps → Safari → Microphone → Allow, then try again.</p>
+        <button className="ph-btn" onClick={onClose}>OK</button>
+      </div>
+    );
+  }
+  return (
+    <div className="ph-voicehelp" role="alert">
+      <b>One-time setup for talking (2 minutes)</b>
+      <p>The iPhone only allows the microphone on a secure link. Do this once:</p>
+      <ol>
+        <li><a className="ph-btn ph-btn--link" href="/api/phone/ca.crt">Get SX AI certificate</a>
+          <br />Tap <b>Allow</b>, then <b>Close</b>.</li>
+        <li>Open iPhone <b>Settings</b> → <b>Profile Downloaded</b> → <b>Install</b> → passcode → <b>Install</b> → <b>Done</b>.</li>
+        <li><b>Settings</b> → <b>General</b> → <b>About</b> → scroll down → <b>Certificate Trust Settings</b> → turn on
+          <b> SX AI Home CA</b> → <b>Continue</b>.</li>
+        <li>{secure
+          ? <a className="ph-btn ph-btn--link" href={secure}>Open secure SX AI</a>
+          : <>Secure link is not running on the PC: restart SX AI on the PC.</>}
+          <br />Then tap Share → <b>Add to Home Screen</b> again, so the Home Screen app can talk too.</li>
+      </ol>
+      <p className="ph-muted">The certificate was made on your PC and only works for your home network, never for real websites.
+        Until then you can tap the 🎤 on the keyboard to dictate.</p>
+      <button className="ph-btn ph-btn--ghost" onClick={onClose}>Later</button>
+    </div>
+  );
+}
+
+/** When SX AI on the PC was updated, reload the phone page so it shows the new version. */
+function useAutoUpdate() {
+  useEffect(() => {
+    const mine = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute("src");
+    const check = async () => {
+      if (document.visibilityState !== "visible" || !mine) return;
+      try {
+        const html = await (await fetch("/phone", { cache: "no-store" })).text();
+        const live = html.match(/\/assets\/index-[^"']+\.js/)?.[0];
+        if (live && !mine.endsWith(live)) location.reload();
+      } catch { /* PC not reachable: keep the page */ }
+    };
+    document.addEventListener("visibilitychange", check);
+    const t = setInterval(check, 60_000);
+    return () => { document.removeEventListener("visibilitychange", check); clearInterval(t); };
+  }, []);
 }
 
 function PhoneChat({ name, avatar, character }: { name: string; avatar: string; character: CharacterId }) {
@@ -262,15 +317,7 @@ function PhoneChat({ name, avatar, character }: { name: string; avatar: string; 
         ))}
         <div ref={endRef} />
       </div>
-      {voiceHelp && (
-        <div className="ph-voicehelp" role="alert">
-          <b>One-time setup for talking</b>
-          <p>The iPhone only allows the microphone on a secure link. On the PC open SX AI → Settings → Phone Access and follow
-            “Talk from iPhone”: install the SX AI certificate once, then scan the new pairing QR code.</p>
-          <p>Until then you can tap the 🎤 on the keyboard to dictate.</p>
-          <button className="ph-btn" onClick={() => setVoiceHelp(false)}>OK</button>
-        </div>
-      )}
+      {voiceHelp && <TalkSetup onClose={() => setVoiceHelp(false)} />}
       {voice && (
         <VoiceMode conversationId={cid} model={null} onClose={(id) => void closeVoice(id)}
           characterId={character} player={player} pauseMicWhileSpeaking />

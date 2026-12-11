@@ -10,7 +10,8 @@ Security model
   whole SX AI like the PC does. Phone access itself (turning it on/off, pairing, the switch) stays PC-only.
 - Every refused request from another device is written to the audit log.
 - The iPhone Home Screen app has its own storage, so it can also pair with a 6-digit code shown on the PC.
-  The code is single-use, expires after 10 minutes, allows 5 wrong tries, and lives only in memory.
+  The code works for up to 3 places on the phone (Safari, the Home Screen app, the secure page) within
+  10 minutes, allows 5 wrong tries, and lives only in memory.
 """
 
 import hashlib
@@ -62,6 +63,7 @@ PUBLIC_PATHS = ("/phone", "/favicon.svg", "/sxai.ico", "/manifest.webmanifest", 
 
 CODE_TTL = 600  # seconds
 CODE_TRIES = 5
+CODE_USES = 3  # Safari, the Home Screen app and the secure (https) page each keep their own storage
 _code_lock = threading.Lock()
 _pending: dict = {}  # {"code": str, "token": str, "expires": float, "tries": int} — memory only
 
@@ -236,9 +238,9 @@ def pair(request: Request) -> dict:
     db.audit("user", "phone.pair", level=3)
     config = request.app.state.config
     status = _status(request)
-    # The secure address lets the iPhone use its microphone; plain http still works for typing.
-    base = f"https://{ip}:{config.https_port}" if status["https_ready"] else f"http://{ip}:{config.port}"
-    url = f"{base}/phone#t={token}"
+    # The QR opens the plain address, which works on every phone at once. Talking needs the secure
+    # address; the phone page itself walks through that (certificate, then the secure link).
+    url = f"http://{ip}:{config.port}/phone#t={token}"
     return {"url": url, "qr_svg": _qr_svg(url), "code": code, "code_expires_in": CODE_TTL, **status}
 
 
@@ -294,8 +296,10 @@ def ca_certificate(request: Request) -> Response:
 def hello(request: Request) -> dict:
     """The phone calls this to check that its pairing still works."""
     prefs = request.app.state.settings_store.get_all()
+    config = request.app.state.config
     return {"ok": True, "name": prefs["display_name"], "character": prefs["selected_character"],
-            "full_control": full_control(request.app.state.db)}
+            "full_control": full_control(request.app.state.db),
+            "https_port": config.https_port if _status(request)["https_ready"] else None}
 
 
 class ClaimRequest(BaseModel):
@@ -319,6 +323,8 @@ def claim(request: Request, body: ClaimRequest) -> dict:
                 _pending.clear()
             db.audit(who, "phone.claim", level=3, result="denied", details="wrong code")
             raise HTTPException(401, "Wrong code. Check the 6 digits on the PC.")
-        _pending.clear()  # single use
+        _pending["uses"] = p.get("uses", 0) + 1
+        if _pending["uses"] >= CODE_USES:
+            _pending.clear()
     db.audit(who, "phone.claim", level=3)
     return {"token": p["token"]}

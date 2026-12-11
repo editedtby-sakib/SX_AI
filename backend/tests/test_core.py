@@ -236,7 +236,10 @@ def test_phone_pairing_code(client):
     assert r.status_code == 200
     token = r.json()["token"]
     assert phone.get("/api/phone/hello", headers={"X-SX-Token": token}).status_code == 200
-    assert phone.post("/api/phone/claim", json={"code": code}).status_code == 410  # single use
+    # Safari, the Home Screen app and the secure page each claim once; then the code is used up.
+    assert phone.post("/api/phone/claim", json={"code": code}).json()["token"] == token
+    assert phone.post("/api/phone/claim", json={"code": code}).json()["token"] == token
+    assert phone.post("/api/phone/claim", json={"code": code}).status_code == 410
     client.post("/api/phone/revoke")
 
 def test_profile_photo_and_app_icon(client):

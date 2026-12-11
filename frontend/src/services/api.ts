@@ -285,7 +285,7 @@ export const api = {
   phoneClaim: (code: string) => request<{ token: string }>("/api/phone/claim", { method: "POST", body: JSON.stringify({ code }) }),
   phoneRevoke: () => request<PhoneStatus>("/api/phone/revoke", { method: "POST" }),
   phoneCert: () => request<{ url: string; qr_svg: string; fingerprint: string | null }>("/api/phone/cert"),
-  phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId; full_control: boolean }>("/api/phone/hello"),
+  phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId; full_control: boolean; https_port: number | null }>("/api/phone/hello"),
   phoneFullControl: (enabled: boolean) => request<PhoneStatus>("/api/phone/full-control", { method: "POST", body: JSON.stringify({ enabled }) }),
   audit: (limit = 50) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),
 };
