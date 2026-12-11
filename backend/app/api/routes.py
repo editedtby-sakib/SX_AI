@@ -4,7 +4,8 @@ import asyncio
 import time
 from datetime import datetime
 
-from fastapi import APIRouter, Query, Request
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.agents.registry import list_agents
 from app.ai.ollama_client import ollama_status
@@ -64,9 +65,38 @@ async def ai_status(request: Request) -> dict:
             "configured": False,
             "note": "Cloud AI is optional and off by default. It can be added in a later phase.",
         },
-        "chat_available": False,
-        "chat_phase": 3,
+        "chat_available": bool(local["running"] and preferred),
     }
+
+
+async def _ollama_keep_alive(request: Request, name: str, keep_alive: str | int) -> dict:
+    local = await ollama_status(request.app.state.config.ollama_url)
+    if not local["running"]:
+        raise HTTPException(503, "Local AI (Ollama) is not running.")
+    if name not in [m["name"] for m in local["models"]]:
+        raise HTTPException(404, "Model is not installed.")
+    async with httpx.AsyncClient(base_url=request.app.state.config.ollama_url,
+                                 timeout=httpx.Timeout(10, read=180)) as client:
+        r = await client.post("/api/generate", json={"model": name, "keep_alive": keep_alive})
+        if r.status_code != 200:
+            raise HTTPException(502, f"Ollama could not change the model: {r.text[:200]}")
+    return {"ok": True}
+
+
+@router.post("/ai/models/{name}/load")
+async def load_model(request: Request, name: str) -> dict:
+    """Load a model into GPU memory now so the first reply is fast."""
+    result = await _ollama_keep_alive(request, name, "15m")
+    request.app.state.db.audit("user", "ai.model.load", name)
+    return result
+
+
+@router.post("/ai/models/{name}/unload")
+async def unload_model(request: Request, name: str) -> dict:
+    """Free the GPU memory used by a model."""
+    result = await _ollama_keep_alive(request, name, 0)
+    request.app.state.db.audit("user", "ai.model.unload", name)
+    return result
 
 
 @router.get("/agents")

@@ -293,7 +293,7 @@ export function BrainPage() {
           <div className="card-head"><h2 className="card-title"><CheckCircle2 size={20} /> Default model</h2></div>
           <p style={{ fontSize: 22, margin: "4px 0 8px", fontWeight: 700 }} className="display">{ai?.active_model ?? "None installed"}</p>
           <p className="muted" style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
-            Used for chat when it arrives in Phase {ai?.chat_phase ?? 3}. Chosen automatically as the largest model that
+            Used for AI Chat. Chosen automatically as the largest model that
             fits in your 12 GB of VRAM, unless you pick one below.
           </p>
         </section>

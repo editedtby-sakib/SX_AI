@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 — 2026-12-11 — Local AI Chat
+
+### Added
+- **AI Chat page**: talk to SX AI in Bengali or English, fully offline, using your local Ollama model (default `gemma4:12b`)
+- Streaming replies (words appear as they are written), Stop button, read-aloud button
+- Conversation history saved on this PC: list, search, open, delete (with confirmation)
+- Follow-up questions remember the earlier messages in the same chat
+- Model picker plus Load/Unload buttons (load into GPU for fast replies, unload to free GPU memory)
+- The selected character (SX Core, LISA…) shapes the reply style
+- Dashboard command bar sends questions straight to AI Chat. Summarize/Translate quick actions open chat with a ready prompt
+- Safe formatting of replies (lists, bold, headings, code) without running any HTML
+- API: `POST /api/chat` (streamed), `/api/chat/conversations`, `/api/chat/search`, `/api/ai/models/{name}/load|unload`
+
+### Tested
+- Bengali and English replies; first reply ~10 s (model loading), then ~0.6 s to first word at ~36 tokens/s on the RTX 3060
+- 18 backend tests pass
+
 ## 0.2.0 — 2026-12-11 — Desktop app + living avatar
 
 ### Added

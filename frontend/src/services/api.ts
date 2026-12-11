@@ -66,8 +66,30 @@ export interface AiStatus {
   active_model: string | null;
   cloud: { enabled: boolean; configured: boolean; note: string };
   chat_available: boolean;
-  chat_phase: number;
 }
+
+export interface Conversation {
+  id: number;
+  title: string;
+  model: string;
+  created_at: string;
+  updated_at: string;
+  messages?: number;
+}
+
+export interface ChatMessage {
+  id: number | string;
+  role: "user" | "assistant";
+  content: string;
+  model?: string;
+  created_at?: string;
+}
+
+export type ChatEvent =
+  | { type: "start"; conversation_id: number; model: string }
+  | { type: "token"; text: string }
+  | { type: "done"; message_id: number | null; stats: { tokens?: number; tokens_per_second?: number | null; total_seconds?: number } }
+  | { type: "error"; message: string };
 
 export interface Agent {
   id: string;
@@ -206,5 +228,46 @@ export const api = {
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: "DELETE" }),
   memoryStats: () => request<MemoryStats>("/api/memory/stats"),
   weather: () => request<Weather>("/api/weather"),
+  conversations: () => request<{ conversations: Conversation[] }>("/api/chat/conversations"),
+  conversation: (id: number) =>
+    request<{ conversation: Conversation; messages: ChatMessage[] }>(`/api/chat/conversations/${id}`),
+  renameConversation: (id: number, title: string) =>
+    request<{ ok: boolean }>(`/api/chat/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  deleteConversation: (id: number) => request<{ ok: boolean }>(`/api/chat/conversations/${id}`, { method: "DELETE" }),
+  loadModel: (name: string) => request<{ ok: boolean }>(`/api/ai/models/${encodeURIComponent(name)}/load`, { method: "POST" }),
+  unloadModel: (name: string) => request<{ ok: boolean }>(`/api/ai/models/${encodeURIComponent(name)}/unload`, { method: "POST" }),
   audit: (limit = 50) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),
 };
+
+/** Streams a local AI reply. Calls onEvent for every event; resolves when the reply is finished. */
+export async function streamChat(
+  body: { message: string; conversation_id?: number | null; model?: string | null },
+  onEvent: (e: ChatEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    let detail = res.statusText;
+    try { detail = (await res.json()).detail ?? detail; } catch { /* not JSON */ }
+    throw new ApiError(res.status, typeof detail === "string" ? detail : "Chat failed");
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (line) onEvent(JSON.parse(line) as ChatEvent);
+    }
+  }
+}

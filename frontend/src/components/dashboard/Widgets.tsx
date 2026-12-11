@@ -70,7 +70,7 @@ export function DateWeather() {
 /* ---------------- Command input ---------------- */
 
 export function CommandInput() {
-  const { navigate, toast, bumpData } = useApp();
+  const { navigate, toast, bumpData, openChat } = useApp();
   const [text, setText] = useState("");
 
   const submit = async (e: FormEvent) => {
@@ -90,8 +90,8 @@ export function CommandInput() {
         toast(`Could not add task: ${(err as Error).message}`, "error");
       }
     } else {
-      toast("AI chat arrives in Phase 3 — your message was not sent anywhere. Today you can type a page name " +
-        '(e.g. "settings") or "add task Edit video".', "info");
+      openChat(text.trim());
+      setText("");
     }
   };
 
@@ -99,9 +99,9 @@ export function CommandInput() {
     <form className="command-input" onSubmit={submit}>
       <Sparkles size={20} className="ci-spark" />
       <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
-        placeholder='Ask anything, give a task, or talk with SX AI…  (try "add task Edit video")'
+        placeholder='Ask SX AI anything in বাংলা or English…  (or "add task Edit video")'
         aria-label="Command input" />
-      <button type="button" className="icon-btn" disabled data-tip="File attachments arrive with AI chat (Phase 3)">
+      <button type="button" className="icon-btn" disabled data-tip="File attachments arrive with the Files phase">
         <Paperclip size={18} />
       </button>
       <button type="button" className="icon-btn" data-tip="Voice commands arrive in Phase 6 — click to check your microphone"
@@ -129,17 +129,17 @@ export function CommandInput() {
 
 /* ---------------- Quick actions ---------------- */
 
-const QUICK: { label: string; icon: typeof Clapperboard; page: PageId }[] = [
+const QUICK: { label: string; icon: typeof Clapperboard; page: PageId; prompt?: string }[] = [
   { label: "Edit Video", icon: Clapperboard, page: "video" },
   { label: "Create Content", icon: PenLine, page: "creative" },
   { label: "Analyze File", icon: FileSearch, page: "files" },
-  { label: "Summarize", icon: ListTodo, page: "chat" },
-  { label: "Translate", icon: Languages, page: "chat" },
+  { label: "Summarize", icon: ListTodo, page: "chat", prompt: "Summarize this in simple points:\n\n" },
+  { label: "Translate", icon: Languages, page: "chat", prompt: "Translate this (Bengali ↔ English):\n\n" },
   { label: "Plan My Day", icon: CalendarClock, page: "tasks" },
 ];
 
 export function QuickActions() {
-  const { navigate } = useApp();
+  const { navigate, openChat } = useApp();
   return (
     <section className="card quick" aria-label="Quick actions">
       <div className="card-head">
@@ -149,7 +149,7 @@ export function QuickActions() {
         {QUICK.map((q) => {
           const Icon = q.icon;
           return (
-            <button key={q.label} className="quick-btn" onClick={() => navigate(q.page)}>
+            <button key={q.label} className="quick-btn" onClick={() => (q.prompt ? openChat(q.prompt, false) : navigate(q.page))}>
               <Icon size={24} />
               <span>{q.label}</span>
             </button>

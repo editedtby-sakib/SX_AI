@@ -124,3 +124,18 @@ def test_no_ui_fallback_page(client):
     r = client.get("/")
     assert r.status_code == 200 and "SX AI backend is running" in r.text
     assert r.headers["cache-control"] == "no-cache"
+
+
+def test_chat_history_endpoints(client):
+    r = client.get("/api/chat/conversations")
+    assert r.status_code == 200 and r.json()["conversations"] == []
+    assert client.get("/api/chat/conversations/999").status_code == 404
+    assert client.delete("/api/chat/conversations/999").status_code == 404
+    assert client.get("/api/chat/search", params={"q": "x"}).json()["results"] == []
+
+
+def test_chat_without_ollama_is_honest(client):
+    r = client.post("/api/chat", json={"message": "hello"})
+    assert r.status_code == 503 and "Ollama" in r.json()["detail"]
+    assert client.post("/api/chat", json={"message": ""}).status_code == 422
+    assert client.get("/api/ai/status").json()["chat_available"] is False

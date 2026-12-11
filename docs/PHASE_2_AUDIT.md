@@ -15,8 +15,8 @@ Status legend: **Working** · **Partially Working** · **UI Only** · **Not Impl
 | 2 | Backend exists | **Working** | Python 3.12 + FastAPI + Pydantic, `backend/app` |
 | 3 | Backend starts | **Working** | Desktop app starts it in-process. `GET /api/health` → `status=ok, database=ok`. 16/16 pytest pass |
 | 4 | Database | **Working** | SQLite with migrations (settings, tasks, memory_items, audit_log). Task create → update → delete round-trip passed live |
-| 5 | AI model connected | **Partially Working** | Ollama 0.40.21 detected live with `gemma4:12b` (8.0 GB) and `gemma4:26b` (18.7 GB). SX AI only *reads* status: it cannot chat, start, stop or download models yet |
-| 6 | Chat works | **Not Implemented** | No chat endpoint exists. The command bar only understands "add task …" and page names; anything else shows "AI chat arrives in Phase 3" |
+| 5 | AI model connected | **Working** (since 0.3.0) | Ollama 0.40.21 with `gemma4:12b` and `gemma4:26b`. Chat, model selection, load and unload tested. Model download not built yet |
+| 6 | Chat works | **Working** (since 0.3.0) | Streaming local chat tested live in Bengali and English, history and follow-up context verified |
 | 7 | Microphone capture | **Broken (hardware/driver, not app code)** | Windows reports **0 active microphones**: every input is `not_present`. See section 3 |
 | 8 | Speech-to-Text | **Not Implemented** | No STT engine installed |
 | 9 | Text-to-Speech | **Partially Working** | Windows' built-in offline voices (David, Mark, Zira, English only) speak, tested live; avatar animates while speaking. No Bengali voice. No natural local TTS (Piper etc.) yet |

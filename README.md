@@ -5,7 +5,7 @@ it works without internet, without any API key and without any subscription. You
 
 > SX AI is a separate project from **SX Studio** (the Premiere Pro extension). They share nothing.
 
-**Current version: 0.2.0 (desktop app + living avatar).** See [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current version: 0.3.0 (local AI chat).** See [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Quick start
 
@@ -18,8 +18,9 @@ it works without internet, without any API key and without any subscription. You
 
 SX AI opens in its own Windows window (not a browser tab). Opening it again brings the existing window to the front.
 
-## What works today (Sprint 01)
+## What works today
 
+- **AI Chat**: talk to SX AI in Bengali or English, fully offline, with streaming replies and saved history
 - Premium dashboard following the reference design (`docs/design/reference.png`)
 - **Real** live CPU, RAM, GPU, VRAM, storage and network figures
 - **Real** local AI status from Ollama (installed models, default model)

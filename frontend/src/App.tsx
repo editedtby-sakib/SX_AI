@@ -6,11 +6,13 @@ import { Toasts } from "./components/ui";
 import { Dashboard } from "./pages/Dashboard";
 import { AgentsPage, BrainPage, ComingSoon, SystemMonitor, TaskManager, VoicePage } from "./pages/Pages";
 import { SettingsPage } from "./pages/Settings";
+import { ChatPage } from "./pages/Chat";
 
 function CurrentPage() {
   const { page } = useApp();
   switch (page) {
     case "dashboard": return <Dashboard />;
+    case "chat": return <ChatPage />;
     case "tasks": return <TaskManager />;
     case "monitor": return <SystemMonitor />;
     case "brain": return <BrainPage />;

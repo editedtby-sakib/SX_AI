@@ -56,7 +56,7 @@ export interface PageInfo {
 export const PAGES: PageInfo[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, ready: true,
     summary: "Your personal AI command center." },
-  { id: "chat", label: "AI Chat", icon: MessagesSquare, ready: false, phase: 3,
+  { id: "chat", label: "AI Chat", icon: MessagesSquare, ready: true,
     summary: "Talk to SX AI in Bengali or English using your local AI model.",
     planned: ["Conversation history & search", "Streaming answers from your local Ollama model",
       "Model and character selection", "File and image attachments", "Voice input and spoken replies",

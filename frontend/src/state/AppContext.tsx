@@ -46,6 +46,10 @@ interface AppState {
   setVoiceState: (s: VoiceState) => void;
   speak: (text: string) => boolean;
   stopSpeaking: () => void;
+  /** A message to send to AI Chat (set by the dashboard command bar or quick actions). */
+  chatDraft: { text: string; send: boolean } | null;
+  openChat: (text: string, send?: boolean) => void;
+  clearChatDraft: () => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -65,6 +69,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [chatDraft, setChatDraft] = useState<{ text: string; send: boolean } | null>(null);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -77,6 +82,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPage(p);
     document.querySelector(".main-scroll")?.scrollTo({ top: 0 });
   }, []);
+
+  const openChat = useCallback((text: string, send = true) => {
+    setChatDraft({ text, send });
+    navigate("chat");
+  }, [navigate]);
+  const clearChatDraft = useCallback(() => setChatDraft(null), []);
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback(
@@ -197,12 +208,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dataVersion,
       bumpData: () => setDataVersion((v) => v + 1),
       voiceState,
+      chatDraft,
+      openChat,
+      clearChatDraft,
       setVoiceState,
       speak,
       stopSpeaking,
     }),
     [page, navigate, settings, updateSettings, healthPoll.data, backendOnline, aiPoll.data, aiPoll.refresh,
-      toast, toasts, dismissToast, notifications, notify, paletteOpen, dataVersion, voiceState, speak, stopSpeaking],
+      toast, toasts, dismissToast, notifications, notify, paletteOpen, dataVersion, voiceState, speak, stopSpeaking, chatDraft, openChat, clearChatDraft],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

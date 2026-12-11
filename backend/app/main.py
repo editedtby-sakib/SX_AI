@@ -9,6 +9,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ai import chat
 from app.api import tasks, weather
 from app.api.routes import router as core_router
 from app.computer import system_info
@@ -57,6 +58,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
     app.include_router(core_router)
     app.include_router(tasks.router)
     app.include_router(weather.router)
+    app.include_router(chat.router)
 
     system_info.prime()
 

@@ -43,7 +43,7 @@ export function BrainCore() {
   const ollamaReady = !!ai?.local.running && (ai?.local.models.length ?? 0) > 0;
   const rows: BrainRow[] = [
     { label: "Reasoning", ready: ollamaReady, value: ollamaReady ? "Ready" : ai ? "Offline" : "…",
-      tip: ollamaReady ? `Local model ${ai?.active_model} is installed. Chat arrives in Phase 3.` : "Start Ollama to enable local reasoning." },
+      tip: ollamaReady ? `Local model ${ai?.active_model} powers AI Chat, fully offline.` : "Start Ollama to enable local reasoning." },
     { label: "Planning", ready: false, value: "Phase 8", tip: "Multi-step planning by the Master Agent." },
     { label: "Memory", ready: health?.database === "ok", value: health?.database === "ok" ? "DB ready" : "…",
       tip: "Local SQLite database is ready. Memory features arrive in Phase 4." },
