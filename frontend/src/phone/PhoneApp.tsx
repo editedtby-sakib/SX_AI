@@ -155,16 +155,33 @@ export function PhoneApp() {
   );
 }
 
-/** One-time setup so the iPhone allows the microphone: install SX AI's certificate, then open the secure page. */
+/** One-time setup so the iPhone allows the microphone: install SX AI's certificate, then open the secure page.
+ *  The page checks by itself whether the iPhone trusts the certificate yet (it tries to load a tiny public
+ *  image from the secure address), so the secure link is only offered once it will open without a warning. */
 function TalkSetup({ onClose }: { onClose: () => void }) {
   const [port, setPort] = useState<number | null>(null);
-  useEffect(() => { void api.phoneHello().then((h) => setPort(h.https_port)).catch(() => {}); }, []);
+  const [trusted, setTrusted] = useState<boolean | null>(null);
+  useEffect(() => { void api.phoneHello().then((h) => setPort(h.https_port)).catch(() => setPort(null)); }, []);
+  useEffect(() => {
+    if (!port) return;
+    const test = () => {
+      const img = new Image();
+      img.onload = () => setTrusted(true);
+      img.onerror = () => setTrusted(false);
+      img.src = `https://${location.hostname}:${port}/favicon.svg?check=${Date.now()}`;
+    };
+    test();
+    const t = setInterval(test, 3000);
+    document.addEventListener("visibilitychange", test); // coming back from the Settings app
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", test); };
+  }, [port]);
   const secure = port ? `https://${location.hostname}:${port}/phone#t=${encodeURIComponent(localStorage.getItem(PHONE_TOKEN_KEY) ?? "")}` : null;
+
   if (location.protocol === "https:") {
     return (
       <div className="ph-voicehelp" role="alert">
         <b>The microphone is not available</b>
-        <p>Allow the microphone for this page: Settings → Apps → Safari → Microphone → Allow, then try again.</p>
+        <p>Allow the microphone for this page: iPhone Settings → Apps → Safari → Microphone → Allow, then try again.</p>
         <button className="ph-btn" onClick={onClose}>OK</button>
       </div>
     );
@@ -172,20 +189,28 @@ function TalkSetup({ onClose }: { onClose: () => void }) {
   return (
     <div className="ph-voicehelp" role="alert">
       <b>One-time setup for talking (2 minutes)</b>
-      <p>The iPhone only allows the microphone on a secure link. Do this once:</p>
-      <ol>
-        <li><a className="ph-btn ph-btn--link" href="/api/phone/ca.crt">Get SX AI certificate</a>
-          <br />Tap <b>Allow</b>, then <b>Close</b>.</li>
-        <li>Open iPhone <b>Settings</b> → <b>Profile Downloaded</b> → <b>Install</b> → passcode → <b>Install</b> → <b>Done</b>.</li>
-        <li><b>Settings</b> → <b>General</b> → <b>About</b> → scroll down → <b>Certificate Trust Settings</b> → turn on
-          <b> SX AI Home CA</b> → <b>Continue</b>.</li>
-        <li>{secure
-          ? <a className="ph-btn ph-btn--link" href={secure}>Open secure SX AI</a>
-          : <>Secure link is not running on the PC: restart SX AI on the PC.</>}
-          <br />Then tap Share → <b>Add to Home Screen</b> again, so the Home Screen app can talk too.</li>
-      </ol>
-      <p className="ph-muted">The certificate was made on your PC and only works for your home network, never for real websites.
-        Until then you can tap the 🎤 on the keyboard to dictate.</p>
+      <p>The iPhone only lets a page use the microphone on a secure link. Do this once:</p>
+      <div className={`ph-check ${trusted ? "ok" : ""}`}>
+        {trusted === null ? "Checking the iPhone…" : trusted ? "✓ The iPhone trusts SX AI. Tap the button below." : "✗ Not trusted yet — follow steps 1–3."}
+      </div>
+      {!trusted && (
+        <ol>
+          <li><a className="ph-btn ph-btn--link" href="/api/phone/ca.crt">Get SX AI certificate</a>
+            <br />Tap <b>Allow</b>. When it says “Profile Downloaded”, tap <b>Close</b>.</li>
+          <li>Leave Safari. Open the iPhone <b>Settings</b> app (grey gear). At the very top, under your name, tap
+            <b> Profile Downloaded</b> → <b>Install</b> (top right) → passcode → <b>Install</b> → <b>Done</b>.
+            <br /><span className="ph-muted">Not there? Settings → General → VPN &amp; Device Management → SX AI Home CA → Install.</span></li>
+          <li>Settings → <b>General</b> → <b>About</b> → scroll to the bottom → <b>Certificate Trust Settings</b> →
+            switch on <b>SX AI Home CA</b> → <b>Continue</b>. Then come back here.</li>
+        </ol>
+      )}
+      {secure
+        ? <a className={`ph-btn ph-btn--link ph-btn--big ${trusted ? "" : "is-off"}`} href={trusted ? secure : undefined}
+            aria-disabled={!trusted}>{trusted ? "Open secure SX AI" : "Open secure SX AI (after step 3)"}</a>
+        : <p>The secure link is not running on the PC: restart SX AI on the PC.</p>}
+      <p className="ph-muted">On the secure page, tap Share → <b>Add to Home Screen</b> and remove the old SX AI icon,
+        so the Home Screen app can talk too. The certificate was made on your PC and only works for your home
+        network, never for real websites. Until then you can tap the 🎤 on the keyboard to dictate.</p>
       <button className="ph-btn ph-btn--ghost" onClick={onClose}>Later</button>
     </div>
   );

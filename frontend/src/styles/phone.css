@@ -413,3 +413,15 @@ body:has(.ph) {
 .ph-voicehelp ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 10px; color: var(--text-2); }
 .ph-btn--link { display: inline-block; text-decoration: none; margin: 2px 0 4px; color: #fff !important; }
 .ph-btn--ghost { background: transparent; border: 1px solid var(--border-strong); }
+.ph-check { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: rgba(239, 68, 68, 0.12); color: #fca5a5; font-weight: 600; }
+.ph-check.ok { background: rgba(34, 197, 94, 0.14); color: #86efac; }
+.ph-btn--big { display: block; text-align: center; margin: 10px 0; padding: 14px; font-size: 17px; }
+.ph-btn--link.is-off { opacity: 0.4; pointer-events: none; }
+
+/* Home Screen app: fill the whole iPhone screen, edge to edge, no white strip */
+html, body { background: #05060f; }
+.ph { position: fixed; inset: 0; height: auto; }
+.ph .voice-mode { padding-top: calc(env(safe-area-inset-top) + 12px); backdrop-filter: none;
+  background: radial-gradient(ellipse at center, rgba(76, 29, 149, 0.45), #05060f 70%); }
+.app--phone { position: fixed; inset: 0; height: auto; }
+.app--phone .main { height: calc(100% - 52px - env(safe-area-inset-top)); }

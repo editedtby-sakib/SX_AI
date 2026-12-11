@@ -5,7 +5,7 @@ it works without internet, without any API key and without any subscription. You
 
 > SX AI is a separate project from **SX Studio** (the Premiere Pro extension). They share nothing.
 
-**Current version: 0.9.1 (all of SX AI on the phone with full control; pin SX AI to the taskbar).** See [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current version: 0.9.2 (all of SX AI on the phone with full control; pin SX AI to the taskbar).** See [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Quick start
 

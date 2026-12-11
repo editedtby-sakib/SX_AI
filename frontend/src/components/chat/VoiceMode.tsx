@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, X } from "lucide-react";
-import { ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
+import { api, ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
 import type { CharacterId, VoiceStatus } from "../../services/api";
 import { useOptionalApp } from "../../state/AppContext";
 import { CHARACTER_BY_ID } from "../../data/characters";
@@ -169,10 +169,17 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
     }
   }, [go, model, say, pauseMicWhileSpeaking, app]);
 
+  // The microphone effect must run once per open voice mode. If it depended on handleUtterance, every app
+  // update (PC status refresh, a new task…) would restart it and cancel the answer SX AI is thinking of.
+  const handleRef = useRef(handleUtterance);
+  handleRef.current = handleUtterance;
+
   // Microphone + "is the user talking?" detector. Can be stopped and started again (iPhone, while speaking).
   useEffect(() => {
     closedRef.current = false;
     void voiceStatus().then(setStatus).catch(() => undefined);
+    // Wake the AI model now, while the user is still talking, so the first answer is not 10 s late.
+    void api.aiStatus().then((s) => { const m = model ?? s.active_model; if (m) return api.loadModel(m); }).catch(() => undefined);
 
     const startMic = async (): Promise<boolean> => {
       try {
@@ -221,7 +228,7 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
             rec = []; pre = [];
             finishRef.current = manualRef.current = false;
             if (!tapped && speechMs < MIN_SPEECH_MS) { go("listening"); return; } // a cough or click
-            void handleUtterance(toWav(chunks, ctx.sampleRate));
+            void handleRef.current(toWav(chunks, ctx.sampleRate));
           }
         };
         src.connect(proc);
@@ -251,7 +258,7 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
       window.speechSynthesis?.cancel();
       audioRef.current?.pause();
     };
-  }, [go, handleUtterance]);
+  }, [go]);
   const close = useCallback(() => onClose(convRef.current), [onClose]);
 
   useEffect(() => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2 — 2026-12-11
+
+### Fixed
+- **Voice mode heard you but never answered** (PC and phone): voice mode restarted itself whenever the app refreshed (PC status every few seconds), which cancelled the answer being prepared. It now runs undisturbed until you close it. Tested on the PC: "কেমন আছো?" → spoken Bangla answer.
+- First voice answer was ~10 s late after a break: voice mode now wakes the AI model as soon as it opens.
+- Short clips were sometimes recognised as an unrelated language (e.g. Maori) and came out as nonsense: SX AI now retries them as Bangla.
+- iPhone certificate setup: the phone checks by itself whether the iPhone trusts SX AI yet, shows which step is missing, and only enables "Open secure SX AI" when it will open without the "Not Private" warning. Clearer steps (where "Profile Downloaded" is in the Settings app).
+- iPhone Home Screen app fills the whole screen edge to edge (no white strip at the bottom, no faded top in voice mode).
+
 ## 0.9.1 — 2026-12-11
 
 ### Fixed

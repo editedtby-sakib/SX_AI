@@ -113,6 +113,12 @@ def transcribe(audio: np.ndarray, language: str | None = None) -> dict:
             kwargs["language"] = language
         segments, info = model.transcribe(audio, **kwargs)
         text = "".join(s.text for s in segments).strip()
+        if "language" not in kwargs and info.language not in ("bn", "en") and len(audio) > STT_RATE // 2:
+            # Short clips are sometimes guessed as an unrelated language (e.g. Maori) and come out as
+            # nonsense. SX AI is used in Bangla and English, so try again as Bangla.
+            kwargs["language"] = "bn"
+            segments, info = model.transcribe(audio, **kwargs)
+            text = "".join(s.text for s in segments).strip()
     return {
         "text": text,
         "language": info.language,

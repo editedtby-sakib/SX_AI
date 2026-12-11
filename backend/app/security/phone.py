@@ -96,6 +96,8 @@ def full_control(db: Database) -> bool:
 def _phone_may(db: Database, method: str, path: str) -> bool:
     if any(method == m and (path == p or path.startswith(p)) for m, p in PHONE_API):
         return True
+    if method == "POST" and path.startswith("/api/ai/models/") and path.endswith("/load"):
+        return True  # waking the model makes the first voice answer fast; unloading stays PC-only
     if not full_control(db) or not path.startswith("/api/"):
         return False
     return path in PHONE_SELF or not path.startswith(PC_ONLY_PREFIXES)
