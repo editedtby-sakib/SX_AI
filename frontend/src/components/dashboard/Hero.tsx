@@ -153,24 +153,48 @@ export function AgentDetails({ agent, onClose }: { agent: Agent | null; onClose:
 }
 
 export function AgentOrbit({ agents }: { agents: Agent[] }) {
-  const { settings } = useApp();
+  const { settings, voiceState, speak, stopSpeaking, toast } = useApp();
   const [open, setOpen] = useState<Agent | null>(null);
   const character = CHARACTER_BY_ID[settings?.selected_character ?? "sx-core"];
   const left = agents.slice(0, 6);
   const right = agents.slice(6, 12);
+  const displayName = character.id === "sx-core" ? "SX AI" : character.name;
+
+  const sayHello = () => {
+    if (voiceState === "speaking") return stopSpeaking();
+    const who = settings?.display_name?.trim().split(/\s+/).pop();
+    const ok = speak(
+      `Hello${who ? ` ${who}` : ""}! I am ${displayName}, your personal AI assistant. ` +
+      "My voice works offline on your computer. Soon you will be able to talk with me.",
+    );
+    if (!ok) toast("No local voice is available on this PC.", "warn");
+  };
+
   return (
     <div className="orbit">
       <div className="agent-col">{left.map((a) => <AgentCard key={a.id} agent={a} onOpen={setOpen} />)}</div>
-      <div className="avatar-stage">
+      <div className={`avatar-stage avatar-stage--${voiceState}`}>
         <div className="avatar-rings" aria-hidden="true">
           <span className="ring-a" />
           <span className="ring-b" />
           <span className="ring-c" />
+          <span className="ring-pulse" />
         </div>
-        <img key={character.id} className="avatar-img" src={character.hero} alt={`${character.name} avatar`} />
+        <button className="avatar-btn" onClick={sayHello}
+          aria-label={voiceState === "speaking" ? "Stop speaking" : `Hear ${displayName} speak`}
+          data-tip={voiceState === "speaking" ? "Click to stop" : "Click to hear my voice"}>
+          <img key={character.id} className="avatar-img" src={character.hero} alt={`${character.name} avatar`} />
+        </button>
         <div className="avatar-plate">
-          <div className="display"><InfinityIcon size={30} strokeWidth={2.6} /> {character.id === "sx-core" ? "SX AI" : character.name}</div>
-          <small>{character.id === "sx-core" ? "AI Brain • Agent Controller • Voice Companion" : `${character.role} • SX AI personality`}</small>
+          <div className="display"><InfinityIcon size={30} strokeWidth={2.6} /> {displayName}</div>
+          {voiceState === "idle" ? (
+            <small>{character.id === "sx-core" ? "AI Brain • Agent Controller • Voice Companion" : `${character.role} • SX AI personality`}</small>
+          ) : (
+            <small className="avatar-live">
+              <span className="eq" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ animationDelay: `${i * 90}ms` }} />)}</span>
+              {voiceState === "speaking" ? "Speaking…" : "Listening (not recording)…"}
+            </small>
+          )}
         </div>
       </div>
       <div className="agent-col">{right.map((a) => <AgentCard key={a.id} agent={a} onOpen={setOpen} />)}</div>

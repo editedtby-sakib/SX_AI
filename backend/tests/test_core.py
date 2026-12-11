@@ -38,6 +38,15 @@ def test_processes(client):
     assert 1 <= len(procs) <= 5
 
 
+def test_audio_devices_report(client):
+    body = client.get("/api/system/audio").json()
+    assert "inputs" in body and "outputs" in body
+    if body["supported"]:
+        assert body["active_inputs"] == sum(1 for d in body["inputs"] if d["state"] == "active")
+        assert all(d["state"] in {"active", "disabled", "not_present", "unplugged", "unknown"}
+                   for d in body["inputs"] + body["outputs"])
+
+
 def test_ai_status_when_ollama_unreachable(client):
     body = client.get("/api/ai/status").json()
     assert body["local"]["running"] is False
@@ -114,3 +123,4 @@ def test_weather_disabled_by_default_makes_no_request(client):
 def test_no_ui_fallback_page(client):
     r = client.get("/")
     assert r.status_code == 200 and "SX AI backend is running" in r.text
+    assert r.headers["cache-control"] == "no-cache"

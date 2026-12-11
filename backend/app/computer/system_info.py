@@ -169,6 +169,53 @@ def system_snapshot() -> dict[str, Any]:
     }
 
 
+_AUDIO_STATES = {1: "active", 2: "disabled", 4: "not_present", 8: "unplugged"}
+_NAME_KEY = "{a45c254e-df1c-4efd-8020-67d146a850e0},2"
+_ADAPTER_KEY = "{b3f8fa53-0004-438e-9003-51a46e139bfc},6"
+
+
+def audio_devices() -> dict[str, Any]:
+    """Microphones and outputs exactly as Windows reports them (read-only registry view).
+    Lets SX AI tell the user when Windows itself cannot see a microphone."""
+    result: dict[str, Any] = {"supported": platform.system() == "Windows", "inputs": [], "outputs": []}
+    if not result["supported"]:
+        return result
+    import winreg
+
+    base = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio"
+    for kind, bucket in (("Capture", "inputs"), ("Render", "outputs")):
+        try:
+            root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, f"{base}\\{kind}")
+        except OSError:
+            continue
+        with root:
+            index = 0
+            while True:
+                try:
+                    guid = winreg.EnumKey(root, index)
+                except OSError:
+                    break
+                index += 1
+                try:
+                    with winreg.OpenKey(root, guid) as dev:
+                        state = int(winreg.QueryValueEx(dev, "DeviceState")[0]) & 0xF
+                    with winreg.OpenKey(root, guid + r"\Properties") as props:
+                        name = str(winreg.QueryValueEx(props, _NAME_KEY)[0])
+                        try:
+                            adapter = str(winreg.QueryValueEx(props, _ADAPTER_KEY)[0])
+                        except OSError:
+                            adapter = ""
+                except OSError:
+                    continue
+                result[bucket].append({
+                    "name": name,
+                    "adapter": adapter,
+                    "state": _AUDIO_STATES.get(state, "unknown"),
+                })
+    result["active_inputs"] = sum(1 for d in result["inputs"] if d["state"] == "active")
+    return result
+
+
 def top_processes(limit: int = 12) -> list[dict[str, Any]]:
     procs = []
     for p in psutil.process_iter(["pid", "name", "memory_info"]):

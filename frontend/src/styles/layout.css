@@ -583,3 +583,11 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Ultrawide monitors (e.g. 5120 x 1440): keep the layout at a comfortable width, centered. */
+.topbar,
+.main-scroll > * {
+  width: 100%;
+  max-width: 1900px;
+  margin-inline: auto;
+}

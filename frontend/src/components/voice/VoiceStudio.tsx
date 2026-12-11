@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { AudioLines, Mic, MicOff, Play, Settings2, Square, Volume2, Wand2 } from "lucide-react";
+import { AlertTriangle, AudioLines, Mic, MicOff, Play, Settings2, Square, Volume2, Wand2 } from "lucide-react";
+import { api } from "../../services/api";
+import type { AudioDevices } from "../../services/api";
 import { useApp } from "../../state/AppContext";
 import { Empty } from "../ui";
 
@@ -34,6 +36,9 @@ function langGroup(lang: string): "en" | "bn" | "other" {
 }
 
 function MicTest() {
+  const { setVoiceState } = useApp();
+  const [devices, setDevices] = useState<AudioDevices | null>(null);
+  useEffect(() => { api.audio().then(setDevices).catch(() => setDevices(null)); }, []);
   const [state, setState] = useState<"idle" | "listening" | "denied" | "error">("idle");
   const [level, setLevel] = useState(0);
   const [device, setDevice] = useState<string>("");
@@ -44,7 +49,8 @@ function MicTest() {
     stopRef.current = () => {};
     setState("idle");
     setLevel(0);
-  }, []);
+    setVoiceState("idle");
+  }, [setVoiceState]);
 
   useEffect(() => stop, [stop]);
 
@@ -75,6 +81,7 @@ function MicTest() {
         ctx.close();
       };
       setState("listening");
+      setVoiceState("listening");
     } catch (e) {
       setState((e as DOMException).name === "NotAllowedError" ? "denied" : "error");
     }
@@ -99,6 +106,15 @@ function MicTest() {
         </button>
       </div>
       <div className="level" aria-label="Input level"><i style={{ width: `${level}%` }} /></div>
+      {devices?.supported && devices.active_inputs === 0 && (
+        <div className="mic-warn" role="alert">
+          <AlertTriangle size={16} />
+          <div>
+            <strong>Windows cannot find any microphone.</strong>
+            <span>Your headphones work, but no microphone is connected. If your headset has <b>one</b> plug, the PC's headphone jack only carries sound — use a headset splitter (Y-cable) or the front combo jack. If it has <b>two</b> plugs, put the pink one in the pink (mic) jack. A USB or Bluetooth headset also works.</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -113,7 +129,7 @@ function Planned({ title, text, phase }: { title: string; text: string; phase: n
 }
 
 export function VoiceStudio({ large }: { large?: boolean }) {
-  const { settings, updateSettings, toast, navigate } = useApp();
+  const { settings, updateSettings, toast, navigate, setVoiceState } = useApp();
   const voices = useLocalVoices();
   const [tab, setTab] = useState<Tab>("tts");
   const [filter, setFilter] = useState<"all" | "en" | "bn" | "other">("all");
@@ -144,8 +160,9 @@ export function VoiceStudio({ large }: { large?: boolean }) {
     u.lang = voice.lang;
     u.rate = rate;
     u.pitch = pitch;
-    u.onend = () => setSpeaking(null);
-    u.onerror = () => setSpeaking(null);
+    u.onstart = () => setVoiceState("speaking");
+    u.onend = () => { setSpeaking(null); setVoiceState("idle"); };
+    u.onerror = () => { setSpeaking(null); setVoiceState("idle"); };
     setSpeaking(voice.voiceURI);
     window.speechSynthesis.speak(u);
   };
@@ -153,6 +170,7 @@ export function VoiceStudio({ large }: { large?: boolean }) {
   const stopSpeaking = () => {
     if (supported) window.speechSynthesis.cancel();
     setSpeaking(null);
+    setVoiceState("idle");
   };
 
   const save = async () => {

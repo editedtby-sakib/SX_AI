@@ -20,16 +20,18 @@ Double-click `setup.bat`. It:
 
 Setup needs internet only while it runs (around 200–400 MB of downloads). After that, SX AI works offline.
 
-## 2. Start: `run.bat`
+## 2. Start the desktop app
 
-Double-click `run.bat`. SX AI starts in the background and opens **http://127.0.0.1:3000** in your browser.
-If it is already running, it only opens the browser.
+Double-click the **SX AI** icon on your Desktop (or `run.bat`). SX AI opens in its own window, with no browser needed.
+It uses Microsoft Edge WebView2, which is built into Windows 11. Opening it a second time just brings the window to the front.
 
-**Desktop shortcut (optional):** right-click `run.bat` → *Show more options* → *Send to* → *Desktop (create shortcut)*.
+- Shortcut missing? Run `scripts\create-shortcut.ps1` (right-click → *Run with PowerShell*).
+- Prefer a browser? Use `open-in-browser.bat` (http://127.0.0.1:3000).
+- To pin it to the taskbar: open SX AI, then right-click its taskbar icon → *Pin to taskbar*.
 
-## 3. Stop: `stop.bat`
+## 3. Stop
 
-Double-click `stop.bat`. It stops only the SX AI process recorded in `data\sx_ai.pid`.
+Close the SX AI window. This also stops the SX AI backend it started. `stop.bat` does the same from outside, and stops only the SX AI process recorded in `data\sx_ai.pid`.
 
 ## Update
 
@@ -53,6 +55,7 @@ Copy `.env.example` to `.env` to change the port, data folder, Ollama address or
 | "SX AI is not set up yet" | Run `setup.bat` |
 | Top bar shows "Local AI off" | Start **Ollama** from the Start menu. The status updates within 15 seconds |
 | "SX AI did not start" | Open `data\logs\sx_ai.log` and look at the last lines |
+| Voice Studio says "Windows cannot find any microphone" | Windows sees no mic at all. A headset with **one** plug needs a splitter (Y-cable) on a PC with separate jacks. With **two** plugs, the pink plug goes in the pink jack. USB/Bluetooth headsets work too. Check in Windows Settings → System → Sound → Input |
 | Microphone test says "Permission denied" | Click the lock/mic icon in the browser address bar and allow the microphone |
 | No Bengali voice in Voice Studio | Windows has no Bengali voice installed. Bengali TTS is planned for Phase 6 |
 

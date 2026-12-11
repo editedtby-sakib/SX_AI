@@ -7,6 +7,8 @@ import { PAGE_BY_ID } from "../data/navigation";
 import type { PageId } from "../data/navigation";
 
 export type ToastKind = "ok" | "info" | "warn" | "error";
+/** What the avatar shows: idle, speaking (TTS playing) or listening (microphone open). */
+export type VoiceState = "idle" | "speaking" | "listening";
 export interface Toast {
   id: number;
   kind: ToastKind;
@@ -40,6 +42,10 @@ interface AppState {
   setPaletteOpen: (open: boolean) => void;
   dataVersion: number;
   bumpData: () => void;
+  voiceState: VoiceState;
+  setVoiceState: (s: VoiceState) => void;
+  speak: (text: string) => boolean;
+  stopSpeaking: () => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -58,6 +64,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -88,6 +95,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNotifications((n) => [{ id: nextId++, kind, text, at: new Date(), read: false }, ...n].slice(0, 50));
   }, []);
 
+  // Speaks with the voice saved in Voice Studio (local Windows voices only). Used by the avatar.
+  const speak = useCallback((text: string) => {
+    if (!("speechSynthesis" in window)) return false;
+    const s = settingsRef.current;
+    const voices = window.speechSynthesis.getVoices().filter((v) => v.localService);
+    const voice = voices.find((v) => v.voiceURI === s?.tts_voice) ?? voices.find((v) => v.default) ?? voices[0];
+    if (!voice) return false;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.rate = s?.tts_rate ?? 1;
+    u.pitch = s?.tts_pitch ?? 1;
+    u.onstart = () => setVoiceState("speaking");
+    u.onend = () => setVoiceState("idle");
+    u.onerror = () => setVoiceState("idle");
+    window.speechSynthesis.speak(u);
+    return true;
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setVoiceState((v) => (v === "speaking" ? "idle" : v));
+  }, []);
   // Backend health every 5s — this is the real "PC Connected" signal.
   const healthPoll = usePolling(api.health, 5000);
   const backendOnline = !!healthPoll.data && !healthPoll.error;
@@ -165,9 +196,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPaletteOpen,
       dataVersion,
       bumpData: () => setDataVersion((v) => v + 1),
+      voiceState,
+      setVoiceState,
+      speak,
+      stopSpeaking,
     }),
     [page, navigate, settings, updateSettings, healthPoll.data, backendOnline, aiPoll.data, aiPoll.refresh,
-      toast, toasts, dismissToast, notifications, notify, paletteOpen, dataVersion],
+      toast, toasts, dismissToast, notifications, notify, paletteOpen, dataVersion, voiceState, speak, stopSpeaking],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

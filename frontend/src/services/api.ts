@@ -148,6 +148,19 @@ export interface AuditEntry {
   details: string;
 }
 
+export interface AudioDevice {
+  name: string;
+  adapter: string;
+  state: "active" | "disabled" | "not_present" | "unplugged" | "unknown";
+}
+
+export interface AudioDevices {
+  supported: boolean;
+  inputs: AudioDevice[];
+  outputs: AudioDevice[];
+  active_inputs?: number;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -179,6 +192,7 @@ export const api = {
     request<{ processes: { pid: number; name: string; memory_bytes: number }[] }>(
       `/api/system/processes?limit=${limit}`,
     ),
+  audio: () => request<AudioDevices>("/api/system/audio"),
   aiStatus: () => request<AiStatus>("/api/ai/status"),
   agents: () => request<{ agents: Agent[]; active: number }>("/api/agents"),
   settings: () => request<UserSettings>("/api/settings"),

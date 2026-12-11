@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 — 2026-12-11 — Desktop app + living avatar
+
+### Added
+- **Desktop app**: SX AI opens in its own Windows window (pywebview + WebView2) with the SX AI icon, a dark title bar and one window only. Desktop shortcut created
+- Living avatar: idle breathing, a speaking animation (pulse waves, equalizer, "Speaking…") and a listening animation during the mic test. Click the avatar to hear SX AI speak (local voice)
+- Microphone check (`/api/system/audio`): reads Windows' own device list and explains how to connect a mic when none is found
+- The command-bar mic button now checks the microphone and opens Voice Studio
+
+### Fixed
+- Layout on ultrawide monitors (e.g. 5120×1440) is now centered at a readable width
+- An updated UI shows immediately (index page is never cached)
+- Log no longer fills with status-polling requests
+
+### Changed
+- `run.bat` opens the desktop app; `open-in-browser.bat` keeps the browser option
+
 ## 0.1.0 — 2026-12-11 — Sprint 01: Foundation + Premium Dashboard
 
 ### Added

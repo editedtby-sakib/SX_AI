@@ -40,6 +40,11 @@ async def processes(limit: int = Query(12, ge=1, le=50)) -> dict:
     return {"processes": await asyncio.to_thread(system_info.top_processes, limit)}
 
 
+@router.get("/system/audio")
+async def audio() -> dict:
+    return await asyncio.to_thread(system_info.audio_devices)
+
+
 @router.get("/ai/status")
 async def ai_status(request: Request) -> dict:
     local = await ollama_status(request.app.state.config.ollama_url)

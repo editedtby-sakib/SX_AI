@@ -19,6 +19,15 @@ FastAPI backend (backend/app)
         └── talks to Ollama at 127.0.0.1:11434 (optional)
 ```
 
+## Desktop app (backend/desktop.py)
+
+- pywebview (BSD) opens the UI in a native window using Microsoft Edge WebView2 (preinstalled on Windows 11).
+- Starts the backend in-process (uvicorn in a thread) unless it is already running, and stops it when the window closes.
+- Single instance (named mutex): a second launch focuses the existing window.
+- Dark title bar + SX AI icon (`frontend/public/sxai.ico`, built by `scripts/make-icon.ps1`).
+- WebView2 profile is kept in `data/webview` so microphone permission and storage persist.
+- Started through `pythonw.exe` (no console window) by the Desktop shortcut or `run.bat`.
+
 ## Frontend (frontend/src)
 
 - React 19 + TypeScript + Vite. No UI framework. Own design system in `styles/`:

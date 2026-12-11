@@ -42,3 +42,5 @@ def setup_logging(settings: Settings) -> None:
     for handler in (file_handler, console_handler):
         handler._sx_ai = True  # type: ignore[attr-defined]
         root.addHandler(handler)
+    # Status polling makes one HTTP request every few seconds; don't fill the log with them.
+    logging.getLogger("httpx").setLevel(logging.WARNING)

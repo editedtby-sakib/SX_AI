@@ -46,6 +46,14 @@ def create_app(config: Settings | None = None) -> FastAPI:
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                        allow_headers=["Content-Type"])
 
+    @app.middleware("http")
+    async def no_stale_ui(request, call_next):
+        # index.html must always be fresh so an updated SX AI shows immediately (hashed /assets may cache).
+        response = await call_next(request)
+        if not request.url.path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.include_router(core_router)
     app.include_router(tasks.router)
     app.include_router(weather.router)

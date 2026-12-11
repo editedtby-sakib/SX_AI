@@ -11,7 +11,7 @@ if (-not (Test-Path $PidFile)) {
 
 $procId = [int](Get-Content $PidFile -Raw).Trim()
 $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $procId" -ErrorAction SilentlyContinue
-if ($proc -and $proc.Name -like "python*.exe" -and $proc.CommandLine -like "*run.py*") {
+if ($proc -and $proc.Name -like "python*.exe" -and ($proc.CommandLine -like "*run.py*" -or $proc.CommandLine -like "*desktop.py*")) {
     Stop-Process -Id $procId -Force
     # The venv launcher (parent) exits by itself once its child stops.
     Remove-Item $PidFile -Force -ErrorAction SilentlyContinue

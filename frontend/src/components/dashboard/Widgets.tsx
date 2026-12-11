@@ -104,7 +104,20 @@ export function CommandInput() {
       <button type="button" className="icon-btn" disabled data-tip="File attachments arrive with AI chat (Phase 3)">
         <Paperclip size={18} />
       </button>
-      <button type="button" className="icon-btn" disabled data-tip="Voice input arrives in Phase 6">
+      <button type="button" className="icon-btn" data-tip="Voice commands arrive in Phase 6 — click to check your microphone"
+        onClick={async () => {
+          try {
+            const a = await api.audio();
+            if (a.supported && a.active_inputs === 0) {
+              toast("Windows cannot find any microphone, so nothing can hear you yet. Open Voice Studio for how to connect it.", "warn");
+            } else {
+              toast("A microphone is connected. Talking to SX AI arrives in Phase 6 — test the mic in Voice Studio now.", "info");
+            }
+          } catch {
+            toast("Could not check the microphone.", "error");
+          }
+          navigate("voice");
+        }}>
         <AudioLines size={19} />
       </button>
       <button type="submit" className="icon-btn icon-btn--filled ci-send" aria-label="Send" disabled={!text.trim()}>
