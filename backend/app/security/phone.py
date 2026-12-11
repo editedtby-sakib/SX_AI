@@ -8,6 +8,8 @@ Security model
 - A phone can only use an allow-list: health, PC status, AI status, chat and tasks. Settings,
   phone pairing, model control and the audit log stay PC-only.
 - Every refused request from another device is written to the audit log.
+- The iPhone Home Screen app has its own storage, so it can also pair with a 6-digit code shown on the PC.
+  The code is single-use, expires after 10 minutes, allows 5 wrong tries, and lives only in memory.
 """
 
 import hashlib
@@ -15,6 +17,8 @@ import hmac
 import ipaddress
 import secrets
 import socket
+import threading
+import time
 from datetime import datetime
 
 import psutil
@@ -44,6 +48,15 @@ PHONE_API = (
     ("GET", "/api/voice/status"),
     ("POST", "/api/voice/speak"),  # Bangla read-aloud: phones have no Bangla voice of their own
 )
+
+# Pages and files a phone may open before it is paired (they hold no data).
+PUBLIC_PATHS = ("/phone", "/favicon.svg", "/sxai.ico", "/manifest.webmanifest", "/apple-touch-icon.png",
+                "/icon-192.png", "/icon-512.png", "/api/phone/claim")
+
+CODE_TTL = 600  # seconds
+CODE_TRIES = 5
+_code_lock = threading.Lock()
+_pending: dict = {}  # {"code": str, "token": str, "expires": float, "tries": int} — memory only
 
 
 def _get(db: Database, key: str) -> str | None:
@@ -121,7 +134,7 @@ async def phone_guard(request: Request, call_next):
 
     if not is_enabled(db):
         return refuse(403, "Phone access is turned off on the PC.")
-    if path in ("/phone", "/favicon.svg", "/sxai.ico") or path.startswith("/assets/"):
+    if path in PUBLIC_PATHS or path.startswith("/assets/"):
         return await call_next(request)
     if not any(method == m and (path == p or path.startswith(p)) for m, p in PHONE_API):
         return refuse(403, "This action is only allowed on the PC.")
@@ -182,6 +195,10 @@ def pair(request: Request) -> dict:
     if not ip:
         raise HTTPException(409, "This PC is not connected to a home network.")
     token = secrets.token_urlsafe(32)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    with _code_lock:
+        _pending.clear()
+        _pending.update(code=code, token=token, expires=time.time() + CODE_TTL, tries=0)
     _set(db, "_phone_token_hash", _hash(token))
     _set(db, "_phone_paired_at", datetime.now().isoformat(timespec="minutes"))
     db.audit("user", "phone.pair", level=3)
@@ -190,7 +207,7 @@ def pair(request: Request) -> dict:
     # omitsize → a viewBox, so the code scales to its box without being cropped.
     # border=4 is the quiet zone phone cameras need; plain black on white scans best.
     svg = qr.svg_inline(dark="#000000", light="#ffffff", border=4, omitsize=True)
-    return {"url": url, "qr_svg": svg, **_status(request)}
+    return {"url": url, "qr_svg": svg, "code": code, "code_expires_in": CODE_TTL, **_status(request)}
 
 
 @router.post("/revoke")
@@ -199,6 +216,8 @@ def revoke(request: Request) -> dict:
     db = request.app.state.db
     _set(db, "_phone_token_hash", None)
     _set(db, "_phone_paired_at", None)
+    with _code_lock:
+        _pending.clear()
     db.audit("user", "phone.revoke", level=3)
     return _status(request)
 
@@ -208,3 +227,29 @@ def hello(request: Request) -> dict:
     """The phone calls this to check that its pairing still works."""
     prefs = request.app.state.settings_store.get_all()
     return {"ok": True, "name": prefs["display_name"], "character": prefs["selected_character"]}
+
+
+class ClaimRequest(BaseModel):
+    code: str
+
+
+@router.post("/claim")
+def claim(request: Request, body: ClaimRequest) -> dict:
+    """The iPhone Home Screen app trades the 6-digit code shown on the PC for the pairing token."""
+    db = request.app.state.db
+    who = f"device:{request.client.host if request.client else '?'}"
+    with _code_lock:
+        p = dict(_pending)
+        if not p or time.time() > p["expires"]:
+            _pending.clear()
+            db.audit(who, "phone.claim", level=3, result="denied", details="no valid code")
+            raise HTTPException(410, "This code has expired. On the PC press “Pair again” for a new code.")
+        if not hmac.compare_digest(body.code.strip(), p["code"]):
+            _pending["tries"] = p["tries"] + 1
+            if _pending["tries"] >= CODE_TRIES:
+                _pending.clear()
+            db.audit(who, "phone.claim", level=3, result="denied", details="wrong code")
+            raise HTTPException(401, "Wrong code. Check the 6 digits on the PC.")
+        _pending.clear()  # single use
+    db.audit(who, "phone.claim", level=3)
+    return {"token": p["token"]}

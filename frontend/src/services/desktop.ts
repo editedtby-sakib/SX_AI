@@ -3,8 +3,15 @@
 
 declare global {
   interface Window {
-    pywebview?: { api: { toggle_fullscreen: () => Promise<boolean> } };
+    pywebview?: { api: { toggle_fullscreen: () => Promise<boolean>; is_fullscreen: () => Promise<boolean> } };
   }
+}
+
+/** True when the window/page is full screen. The desktop API appears shortly after load. */
+export async function isFullscreen(): Promise<boolean> {
+  for (let i = 0; i < 20 && !window.pywebview?.api?.is_fullscreen; i++) await new Promise((r) => setTimeout(r, 150));
+  if (window.pywebview?.api?.is_fullscreen) return window.pywebview.api.is_fullscreen();
+  return !!document.fullscreenElement;
 }
 
 export async function toggleFullscreen(): Promise<boolean> {

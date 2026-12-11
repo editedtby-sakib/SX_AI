@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 — 2026-12-11
+
+### Added
+- **iPhone app**: the phone page installs on the Home Screen (manifest + SX AI icon). Because a Home Screen app has its own storage, it pairs with a **6-digit code** shown next to the QR code (single use, 10 minutes, 5 tries, memory only, audited).
+- AI Chat **reads every reply aloud** (toggle under the message box, on by default).
+
+### Fixed
+- Replies in Bangla were silent: Windows and iPhone have no Bangla voice. Bangla text now uses SX AI's offline Bangla voice on the PC and on the phone (iPhone sound is unlocked by the Send tap).
+- Desktop app opens truly full screen (no title bar/taskbar; F11 or the top-right button to leave). The layout now fills the whole width (no side gaps), and on the dashboard the size adapts so everything fits without scrolling; sidebar items shrink slightly so all pages fit.
+
 ## 0.5.1 — 2026-12-11
 
 ### Added

@@ -93,7 +93,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 42px;
+  /* shrink a little on short windows so all 20 pages fit without scrolling the sidebar */
+  height: clamp(30px, calc((var(--vh100, 100vh) - 240px) / 20 - 3px), 42px);
   padding: 0 14px;
   border-radius: var(--r-md);
   color: var(--text-2);
@@ -585,10 +586,10 @@ kbd {
   }
 }
 
-/* Ultrawide monitors (e.g. 5120 x 1440): the UI is scaled up (see uiScale) and may use up to 2600 CSS px. */
+/* Ultrawide monitors (e.g. 5120 x 1440): the UI is scaled up (see uiScale) and fills the full width. */
 .topbar,
 .main-scroll > * {
   width: 100%;
-  max-width: 2600px;
+  max-width: none;
   margin-inline: auto;
 }

@@ -256,7 +256,9 @@ export const api = {
   unloadModel: (name: string) => request<{ ok: boolean }>(`/api/ai/models/${encodeURIComponent(name)}/unload`, { method: "POST" }),
   phoneStatus: () => request<PhoneStatus>("/api/phone/status"),
   phoneEnable: (enabled: boolean) => request<PhoneStatus>("/api/phone/enable", { method: "POST", body: JSON.stringify({ enabled }) }),
-  phonePair: () => request<PhoneStatus & { url: string; qr_svg: string }>("/api/phone/pair", { method: "POST" }),
+  phonePair: () => request<PhoneStatus & { url: string; qr_svg: string; code: string }>("/api/phone/pair", { method: "POST" }),
+  /** iPhone Home Screen app: trade the 6-digit code shown on the PC for the pairing token. */
+  phoneClaim: (code: string) => request<{ token: string }>("/api/phone/claim", { method: "POST", body: JSON.stringify({ code }) }),
   phoneRevoke: () => request<PhoneStatus>("/api/phone/revoke", { method: "POST" }),
   phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId }>("/api/phone/hello"),
   audit: (limit = 50) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),

@@ -9,7 +9,7 @@ import { Toggle } from "../ui";
 export function PhoneAccess() {
   const { toast } = useApp();
   const [st, setSt] = useState<PhoneStatus | null>(null);
-  const [qr, setQr] = useState<{ url: string; svg: string } | null>(null);
+  const [qr, setQr] = useState<{ url: string; svg: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -63,7 +63,7 @@ export function PhoneAccess() {
             <div className="set-control" style={{ gap: 8 }}>
               <button className="btn btn--primary" disabled={busy} onClick={() => run(async () => {
                 const r = await api.phonePair();
-                setQr({ url: r.url, svg: r.qr_svg });
+                setQr({ url: r.url, svg: r.qr_svg, code: r.code });
                 setSt(r);
               })}><QrCode size={16} /> {st.paired ? "Pair again" : "Pair a phone"}</button>
               {st.paired && (
@@ -81,11 +81,16 @@ export function PhoneAccess() {
               {/* SVG produced by our own backend (segno), never by user content */}
               <div className="phone-qr-code" dangerouslySetInnerHTML={{ __html: qr.svg }} />
               <ol>
-                <li>Connect the phone to the same Wi-Fi as this PC.</li>
-                <li>Open the phone's <b>Camera</b> and point it at this code, then tap the link.</li>
-                <li>In Safari tap <b>Share → Add to Home Screen</b> so SX AI opens like an app.</li>
-                <li>To talk, tap the <b>🎤 on the phone keyboard</b> and speak in বাংলা or English.</li>
+                <li>Connect the iPhone to the same Wi-Fi as this PC.</li>
+                <li>Open the iPhone <b>Camera</b>, point it at this code and tap the link. SX AI opens in Safari.</li>
+                <li>To install it: in Safari tap <b>Share</b> (□↑) → <b>Add to Home Screen</b> → <b>Add</b>.</li>
+                <li>Open <b>SX AI</b> from the Home Screen and type the code below. Done — it stays connected.</li>
               </ol>
+              <div className="phone-code" aria-label="Pairing code">
+                <span>Code for the Home Screen app</span>
+                <strong>{qr.code.slice(0, 3)} {qr.code.slice(3)}</strong>
+                <small>Works once, for 10 minutes.</small>
+              </div>
               <p className="muted" style={{ fontSize: 12 }}>
                 This code is a private key to your SX AI. Don't share a screenshot of it. It is shown only now; press
                 "Pair again" to make a new one.

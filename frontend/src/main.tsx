@@ -18,6 +18,14 @@ import { PhoneApp } from "./phone/PhoneApp";
 // http://<PC>:3000/phone is the phone page; everything else is the desktop app.
 const isPhone = location.pathname.startsWith("/phone");
 
+// The phone page can be installed on the iPhone Home Screen as its own app.
+if (isPhone) {
+  const link = document.createElement("link");
+  link.rel = "manifest";
+  link.href = "/manifest.webmanifest";
+  document.head.appendChild(link);
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {isPhone ? <PhoneApp /> : <App />}

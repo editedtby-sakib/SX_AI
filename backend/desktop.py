@@ -126,14 +126,18 @@ def main() -> None:
         def __init__(self) -> None:
             self._full = False
 
+        def is_fullscreen(self) -> bool:
+            return self._full
+
         def toggle_fullscreen(self) -> bool:
             window.toggle_fullscreen()
             self._full = not self._full
             return self._full
 
+    api = DesktopApi()
     window = webview.create_window(
         TITLE, url, width=1600, height=940, min_size=(1100, 680),
-        background_color="#05060f", text_select=True, js_api=DesktopApi(),
+        background_color="#05060f", text_select=True, js_api=api,
     )
 
     def on_shown() -> None:
@@ -141,6 +145,8 @@ def main() -> None:
             hwnd = int(window.native.Handle.ToInt64())
             style_window(hwnd)
             user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
+            if not api._full:  # open full screen: the whole monitor, no title bar or taskbar (F11 to leave)
+                api.toggle_fullscreen()
         except Exception as exc:  # cosmetic only
             log.info("Window styling skipped: %s", exc)
 

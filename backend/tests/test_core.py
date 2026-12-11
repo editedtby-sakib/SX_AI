@@ -201,3 +201,28 @@ def test_voice_endpoints(client):
         assert client.post("/api/voice/speak", json={"text": "hello only english"}).status_code == 400
         r = client.post("/api/voice/speak", json={"text": "**হ্যালো!** আমি এসএক্স এআই।"})
         assert r.status_code == 200 and r.content[:4] == b"RIFF"
+
+def test_phone_pairing_code(client):
+    """The iPhone Home Screen app pairs with the 6-digit code: wrong code refused, right code once only."""
+    from fastapi.testclient import TestClient
+    import app.security.phone as ph
+
+    phone = TestClient(client.app, client=("192.168.1.51", 50000))
+    client.post("/api/phone/enable", json={"enabled": True})
+    old = ph.primary_lan_ip
+    ph.primary_lan_ip = lambda: "192.168.1.10"
+    try:
+        paired = client.post("/api/phone/pair").json()
+    finally:
+        ph.primary_lan_ip = old
+    code = paired["code"]
+    assert len(code) == 6 and code.isdigit()
+    assert phone.get("/manifest.webmanifest").status_code in (200, 404)  # public (404 only without a UI build)
+    wrong = "000000" if code != "000000" else "111111"
+    assert phone.post("/api/phone/claim", json={"code": wrong}).status_code == 401
+    r = phone.post("/api/phone/claim", json={"code": code})
+    assert r.status_code == 200
+    token = r.json()["token"]
+    assert phone.get("/api/phone/hello", headers={"X-SX-Token": token}).status_code == 200
+    assert phone.post("/api/phone/claim", json={"code": code}).status_code == 410  # single use
+    client.post("/api/phone/revoke")

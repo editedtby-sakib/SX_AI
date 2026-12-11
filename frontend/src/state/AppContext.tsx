@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { api } from "../services/api";
+import { api, speakBangla } from "../services/api";
 import type { AiStatus, Health, UserSettings } from "../services/api";
 import { usePolling } from "../hooks/usePolling";
 import { computeUiScale } from "../services/desktop";
@@ -75,17 +75,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Interface size: automatic on big monitors, or the size chosen in Settings → Appearance.
   const uiScaleSetting = settings?.ui_scale ?? 0;
   useEffect(() => {
-    const apply = () => {
-      const z = computeUiScale(uiScaleSetting);
-      const root = document.documentElement;
+    const root = document.documentElement;
+    const setZoom = (z: number) => {
       root.style.zoom = String(z);
       // Window height in zoomed CSS px, so layouts fill the window exactly at any interface size.
       root.style.setProperty("--vh100", `${window.innerHeight / z}px`);
     };
+    const apply = () => {
+      let z = computeUiScale(uiScaleSetting);
+      setZoom(z);
+      // Auto size on the dashboard: shrink just enough that the whole dashboard fits without scrolling.
+      if (uiScaleSetting === 0 && page === "dashboard") {
+        const main = document.querySelector<HTMLElement>(".main-scroll");
+        const over = main ? main.scrollHeight - main.clientHeight : 0;
+        if (main && over > 1) {
+          const cssH = window.innerHeight / z;
+          z = Math.max(0.8, Math.floor(((z * cssH) / (cssH + over + 4)) * 100) / 100);
+          setZoom(z);
+        }
+      }
+    };
     apply();
+    const timers = [150, 700, 2000].map((ms) => window.setTimeout(apply, ms)); // after data has loaded
     window.addEventListener("resize", apply);
-    return () => window.removeEventListener("resize", apply);
-  }, [uiScaleSetting]);
+    return () => { timers.forEach(clearTimeout); window.removeEventListener("resize", apply); };
+  }, [uiScaleSetting, page]);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -122,14 +136,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNotifications((n) => [{ id: nextId++, kind, text, at: new Date(), read: false }, ...n].slice(0, 50));
   }, []);
 
-  // Speaks with the voice saved in Voice Studio (local Windows voices only). Used by the avatar.
-  const speak = useCallback((text: string) => {
+  // Speaks text aloud. Bangla → SX AI's own offline Bangla voice (Windows has none);
+  // English → the Windows voice saved in Voice Studio.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speakSeq = useRef(0);
+  const stopSpeaking = useCallback(() => {
+    speakSeq.current++;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    setVoiceState((v) => (v === "speaking" ? "idle" : v));
+  }, []);
+
+  const speak = useCallback((raw: string) => {
+    const text = raw.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>|]/g, "").trim();
+    if (!text) return false;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    const seq = ++speakSeq.current;
+    if (/[\u0980-\u09FF]/.test(text)) {
+      setVoiceState("speaking");
+      speakBangla(text)
+        .then((blob) => {
+          if (seq !== speakSeq.current) return;
+          const url = URL.createObjectURL(blob);
+          const a = new Audio(url);
+          audioRef.current = a;
+          const done = () => { URL.revokeObjectURL(url); if (seq === speakSeq.current) setVoiceState("idle"); };
+          a.onended = done;
+          a.onerror = done;
+          void a.play().catch(done);
+        })
+        .catch(() => { if (seq === speakSeq.current) setVoiceState("idle"); });
+      return true;
+    }
     if (!("speechSynthesis" in window)) return false;
     const s = settingsRef.current;
     const voices = window.speechSynthesis.getVoices().filter((v) => v.localService);
     const voice = voices.find((v) => v.voiceURI === s?.tts_voice) ?? voices.find((v) => v.default) ?? voices[0];
     if (!voice) return false;
-    window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice;
     u.lang = voice.lang;
@@ -140,11 +184,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     u.onerror = () => setVoiceState("idle");
     window.speechSynthesis.speak(u);
     return true;
-  }, []);
-
-  const stopSpeaking = useCallback(() => {
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    setVoiceState((v) => (v === "speaking" ? "idle" : v));
   }, []);
   // Backend health every 5s — this is the real "PC Connected" signal.
   const healthPoll = usePolling(api.health, 5000);

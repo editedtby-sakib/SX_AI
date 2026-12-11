@@ -38,6 +38,9 @@ export function ChatPage() {
   const [model, setModel] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState<Conversation | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  // Read every reply aloud (Bangla with the offline Bangla voice). On by default.
+  const [autoRead, setAutoRead] = useState(() => localStorage.getItem("sxai_autoread") !== "0");
+  useEffect(() => { localStorage.setItem("sxai_autoread", autoRead ? "1" : "0"); }, [autoRead]);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -93,19 +96,24 @@ export function ChatPage() {
     const controller = new AbortController();
     abortRef.current = controller;
     let conv = activeId;
+    let full = "";
+    let failed = false;
     try {
       await streamChat({ message: text, conversation_id: activeId, model: model || null }, (ev) => {
         if (ev.type === "start") {
           conv = ev.conversation_id;
           setActiveId(ev.conversation_id);
         } else if (ev.type === "token") {
+          full += ev.text;
           setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content: x.content + ev.text } : x)));
         } else if (ev.type === "error") {
+          failed = true;
           setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content: x.content || `⚠ ${ev.message}` } : x)));
         } else if (ev.type === "done" && ev.stats.tokens) {
           setStats(`${ev.stats.tokens} tokens · ${ev.stats.tokens_per_second ?? "?"} tok/s · ${ev.stats.total_seconds}s`);
         }
       }, controller.signal);
+      if (autoRead && full.trim() && !failed) speak(full);
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         setStats("Stopped.");
@@ -121,7 +129,7 @@ export function ChatPage() {
       if (conv !== null && conv !== activeId) setActiveId(conv);
       inputRef.current?.focus();
     }
-  }, [activeId, busy, loadList, model, refreshAi, running, toast]);
+  }, [activeId, autoRead, busy, loadList, model, refreshAi, running, speak, toast]);
 
   // A message handed over from the dashboard command bar or a quick action.
   useEffect(() => {
@@ -275,6 +283,10 @@ export function ChatPage() {
           </div>
           <div className="chat-foot">
             <Bot size={13} /> {selected ? `${selected.name} · local · offline` : "No model"}{stats && ` · ${stats}`}
+            <button className={`chat-autoread ${autoRead ? "on" : ""}`} onClick={() => { if (autoRead) stopSpeaking(); setAutoRead(!autoRead); }}
+              aria-pressed={autoRead} data-tip="Read every reply out loud">
+              <Volume2 size={13} /> {autoRead ? "Reads replies aloud" : "Auto-read off"}
+            </button>
           </div>
         </section>
       </div>

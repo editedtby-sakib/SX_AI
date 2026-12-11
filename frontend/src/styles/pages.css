@@ -301,3 +301,16 @@ code {
   flex-basis: 100%;
   margin: 0;
 }
+.phone-code {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 22px;
+  border-radius: var(--r-md);
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  align-self: center;
+}
+.phone-code span { color: var(--text-2); font-size: 13px; }
+.phone-code strong { font-size: 40px; letter-spacing: 0.12em; color: #fff; font-variant-numeric: tabular-nums; }
+.phone-code small { color: var(--text-3); }

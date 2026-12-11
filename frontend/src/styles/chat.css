@@ -519,3 +519,17 @@
 @media (prefers-reduced-motion: reduce) {
   .voice-orb { animation: none !important; transition: none; }
 }
+.chat-foot { display: flex; align-items: center; gap: 6px; }
+.chat-autoread {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+}
+.chat-autoread.on { color: var(--cyan-300); border-color: rgba(34, 211, 238, 0.4); }

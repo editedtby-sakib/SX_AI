@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Activity, CheckCircle2, Circle, ListChecks, MessageSquarePlus, MessagesSquare, Send, Square, Volume2, VolumeX } from "lucide-react";
-import { api, ApiError, PHONE_TOKEN_KEY, streamChat } from "../services/api";
+import { api, ApiError, PHONE_TOKEN_KEY, speakBangla, streamChat } from "../services/api";
 import type { ChatMessage, SystemSnapshot, Task } from "../services/api";
 import { bytes, todayIso } from "../services/format";
 import { CHARACTER_BY_ID } from "../data/characters";
@@ -23,11 +23,44 @@ readTokenFromLink();
 
 let seq = 0;
 
-function speakText(text: string) {
+// One audio player for the whole app. iPhone only lets a page play sound from a player that a tap has
+// "unlocked" first, so every tap on Send / read-aloud calls unlockAudio() before the reply arrives.
+const player = typeof Audio !== "undefined" ? new Audio() : null;
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+let unlocked = false;
+function unlockAudio() {
+  if (!player || unlocked) return;
+  player.src = SILENCE;
+  void player.play().then(() => { unlocked = true; }).catch(() => undefined);
+  if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
+}
+
+let speakId = 0;
+function stopSpeech() {
+  speakId++;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  player?.pause();
+}
+
+/** Bangla → the PC's offline Bangla voice (iPhone has none); English → the iPhone's own voice. */
+function speakText(raw: string) {
+  const text = raw.replace(/```[\s\S]*?```/g, " ").replace(/[*#`_>|]/g, "").trim();
+  if (!text) return;
+  stopSpeech();
+  const id = speakId;
+  if (/[\u0980-\u09FF]/.test(text) && player) {
+    speakBangla(text).then((blob) => {
+      if (id !== speakId) return;
+      const old = player.src;
+      player.src = URL.createObjectURL(blob);
+      if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+      void player.play().catch(() => undefined);
+    }).catch(() => undefined);
+    return;
+  }
   if (!("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/[*#`]/g, ""));
-  u.lang = /[ঀ-৿]/.test(text) ? "bn-BD" : "en-US";
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
   speechSynthesis.speak(u);
 }
 
@@ -56,8 +89,8 @@ export function PhoneApp() {
   if (link !== "ok") {
     const text: Record<Exclude<Link, "ok">, [string, string]> = {
       checking: ["Connecting to your PC…", ""],
-      unpaired: ["This phone is not paired",
-        "On the PC open SX AI → Settings → Phone Access, tap “Pair a phone”, then scan the QR code with this phone's camera."],
+      unpaired: ["Connect to your PC",
+        "On the PC open SX AI → Settings → Phone Access → “Pair a phone”. Type the 6-digit code shown there."],
       off: ["Phone access is off", "Turn it on in SX AI on the PC: Settings → Phone Access."],
       offline: ["Can't reach your PC", "Make sure the PC is on, SX AI is open, and this phone is on the same Wi-Fi."],
     };
@@ -66,7 +99,8 @@ export function PhoneApp() {
         <img src={ch.image} alt="" className="ph-hero" />
         <h1>{text[link][0]}</h1>
         {text[link][1] && <p>{text[link][1]}</p>}
-        {link !== "checking" && <button className="ph-btn" onClick={() => { setLink("checking"); void check(); }}>Try again</button>}
+        {link === "unpaired" && <PairWithCode onPaired={() => { setLink("checking"); void check(); }} />}
+        {link !== "checking" && link !== "unpaired" && <button className="ph-btn" onClick={() => { setLink("checking"); void check(); }}>Try again</button>}
       </div>
     );
   }
@@ -99,23 +133,25 @@ function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
   const [cid, setCid] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [autoSpeak, setAutoSpeak] = useState(() => localStorage.getItem("sxai_phone_speak") === "1");
+  const [autoSpeak, setAutoSpeak] = useState(() => localStorage.getItem("sxai_phone_speak") !== "0");
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
+  useEffect(() => { const l = endRef.current?.parentElement; if (l) l.scrollTop = l.scrollHeight; }, [messages]);
 
   const toggleSpeak = () => {
     const next = !autoSpeak;
     setAutoSpeak(next);
     localStorage.setItem("sxai_phone_speak", next ? "1" : "0");
-    if (next) speakText(" "); // a tap unlocks speech on iPhone
-    else speechSynthesis?.cancel();
+    if (next) unlockAudio(); // a tap unlocks sound on iPhone
+    else stopSpeech();
   };
 
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
+    if (autoSpeak) unlockAudio(); // this tap lets the reply be heard on iPhone
+    stopSpeech();
     setInput("");
     setBusy(true);
     const rid = `r${++seq}`;
@@ -170,7 +206,7 @@ function PhoneChat({ name, avatar }: { name: string; avatar: string }) {
               ? (m.role === "assistant" ? <Markdown text={m.content} /> : m.content)
               : <span className="msg-typing"><i /><i /><i /></span>}
             {m.role === "assistant" && m.content && !busy && (
-              <button className="ph-say" onClick={() => speakText(m.content)} aria-label="Read aloud"><Volume2 size={15} /></button>
+              <button className="ph-say" onClick={() => { unlockAudio(); speakText(m.content); }} aria-label="Read aloud"><Volume2 size={15} /></button>
             )}
           </div>
         ))}
@@ -255,5 +291,36 @@ function PhonePc() {
       <p className="ph-muted">Local AI: {model ? `${model} · running` : "off"}</p>
       <p className="ph-muted">Controlling apps and files from the phone arrives with the Computer Agent.</p>
     </div>
+  );
+}
+
+/** The Home Screen app has its own storage, so it pairs by typing the 6-digit code shown on the PC. */
+function PairWithCode({ onPaired }: { onPaired: () => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (code.length !== 6 || busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await api.phoneClaim(code);
+      localStorage.setItem(PHONE_TOKEN_KEY, r.token);
+      onPaired();
+    } catch (ex) {
+      setErr(ex instanceof ApiError ? ex.message : "Can't reach your PC. Is this phone on the same Wi-Fi?");
+      setCode("");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="ph-pair" onSubmit={submit}>
+      <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        inputMode="numeric" autoComplete="one-time-code" placeholder="000000" aria-label="6-digit code" maxLength={6} />
+      <button className="ph-btn" disabled={code.length !== 6 || busy}>{busy ? "Connecting…" : "Connect"}</button>
+      {err && <p className="ph-err">{err}</p>}
+    </form>
   );
 }

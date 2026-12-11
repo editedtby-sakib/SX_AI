@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Bell, Cloud, Cpu, Maximize2, Minimize2, Monitor, RotateCw, Search } from "lucide-react";
 import { useApp } from "../state/AppContext";
-import { toggleFullscreen } from "../services/desktop";
+import { isFullscreen, toggleFullscreen } from "../services/desktop";
 
 export function TopBar() {
   const { ai, backendOnline, setPaletteOpen, refreshAi, bumpData, toast } = useApp();
@@ -9,6 +9,7 @@ export function TopBar() {
 
   useEffect(() => {
     const onFs = () => setFullscreen(!!document.fullscreenElement);
+    void isFullscreen().then(setFullscreen);
     // F11 = full screen, in the desktop app and in the browser.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F11") { e.preventDefault(); void toggleFullscreen().then(setFullscreen); }
