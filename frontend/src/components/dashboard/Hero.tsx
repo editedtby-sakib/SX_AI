@@ -11,6 +11,7 @@ import { TalkingFace } from "../ui/TalkingFace";
 import { greeting } from "../../services/format";
 import { useClock } from "../../hooks/usePolling";
 import { Bar, Modal } from "../ui";
+import { useAgentState } from "../agent/AgentControl";
 
 export const AGENT_ICONS: Record<string, LucideIcon> = {
   search: Search, pen: PenLine, clapperboard: Clapperboard, film: Film, workflow: Workflow, monitor: Monitor,
@@ -42,13 +43,16 @@ interface BrainRow {
 export function BrainCore() {
   const { ai, health, navigate } = useApp();
   const ollamaReady = !!ai?.local.running && (ai?.local.models.length ?? 0) > 0;
+  const agent = useAgentState();
+  const toolsOn = !!agent && !agent.stopped && agent.mode !== "off";
   const rows: BrainRow[] = [
     { label: "Reasoning", ready: ollamaReady, value: ollamaReady ? "Ready" : ai ? "Offline" : "…",
       tip: ollamaReady ? `Local model ${ai?.active_model} powers AI Chat, fully offline.` : "Start Ollama to enable local reasoning." },
     { label: "Planning", ready: false, value: "Phase 8", tip: "Multi-step planning by the Master Agent." },
     { label: "Memory", ready: health?.database === "ok", value: health?.database === "ok" ? "DB ready" : "…",
       tip: "Local SQLite database is ready. Memory features arrive in Phase 4." },
-    { label: "Tools", ready: false, value: "Phase 5", tip: "Computer control tools with permission levels." },
+    { label: "Tools", ready: toolsOn, value: !agent ? "…" : agent.stopped ? "Stopped" : agent.mode === "off" ? "Off" : "Ready",
+      tip: "PC Control Agent: open apps and folders, find files, open websites (with your approval)." },
     { label: "Agents", ready: false, value: "Phase 8", tip: "Specialist agents coordinated by the Master Agent." },
   ];
   return (
@@ -78,11 +82,14 @@ export function BrainCore() {
 export function SystemStatus({ agentsActive }: { agentsActive: number }) {
   const { backendOnline, health, navigate } = useApp();
   const dbOk = health?.database === "ok";
+  const agent = useAgentState();
+  const pcOn = !!agent && !agent.stopped && agent.mode !== "off";
   const items = [
     { icon: Cpu, label: "SX AI Core", ok: backendOnline, text: backendOnline ? "Running" : "Offline" },
     { icon: Users, label: "AI Agents", ok: agentsActive > 0, text: agentsActive > 0 ? `${agentsActive} Active` : "Phase 8", planned: agentsActive === 0 },
     { icon: Database, label: "Memory DB", ok: dbOk, text: dbOk ? "Ready" : "Error" },
-    { icon: Monitor, label: "PC Control", ok: false, text: "Phase 5", planned: true },
+    { icon: Monitor, label: "PC Control", ok: pcOn, text: !agent ? "…" : agent.stopped ? "Stopped" : agent.mode === "off" ? "Off" : "Ready",
+      planned: false },
   ];
   const online = items.filter((i) => i.ok).length;
   return (

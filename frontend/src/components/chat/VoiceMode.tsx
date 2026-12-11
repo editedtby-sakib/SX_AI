@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, X } from "lucide-react";
 import { api, ApiError, speakBangla, streamChat, transcribe, voiceStatus } from "../../services/api";
+import type { AgentAction } from "../../services/api";
+import { AgentCards } from "../agent/AgentCards";
 import type { CharacterId, VoiceStatus } from "../../services/api";
 import { useOptionalApp } from "../../state/AppContext";
 import { CHARACTER_BY_ID } from "../../data/characters";
@@ -76,6 +78,7 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
   const [heard, setHeard] = useState("");
   const [reply, setReply] = useState("");
   const [did, setDid] = useState("");
+  const [acts, setActs] = useState<AgentAction[]>([]);
   const [lang, setLang] = useState<Lang>("auto");
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const app = useOptionalApp();
@@ -141,6 +144,7 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
       setHeard(said);
       setReply("");
       setDid("");
+      setActs([]);
       go("thinking");
       let full = "";
       const ctrl = new AbortController();
@@ -148,6 +152,7 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
       await streamChat({ message: said, conversation_id: convRef.current, model, voice: true }, (ev) => {
         if (ev.type === "start") convRef.current = ev.conversation_id;
         else if (ev.type === "token") { full += ev.text; setReply(full); }
+        else if (ev.type === "action" && ev.kind === "agent") setActs((a) => [...a, ev]);
         else if (ev.type === "action") {
           setDid((d) => `${d ? `${d} · ` : ""}✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`);
           app?.bumpData();
@@ -311,6 +316,7 @@ export function VoiceMode({ conversationId, model, onClose, characterId, player,
       <div className="voice-transcript">
         {heard && <p className="voice-you"><b>You:</b> {heard}</p>}
         {did && <p className="voice-did">{did}</p>}
+        {acts.length > 0 && <AgentCards actions={acts} />}
         {reply && <p className="voice-ai"><b>{character.id === "sx-core" ? "SX AI" : character.name}:</b> {reply}</p>}
         {bnWeak && lang !== "en" && (
           <p className="voice-note">Tip: English is understood well. Bangla understanding needs the Bangla speech model (see Settings → Voice).</p>

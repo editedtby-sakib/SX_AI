@@ -30,5 +30,12 @@ AGENTS: list[dict] = [
 ]
 
 
+LIVE = {"pc-control": ("active", "Live now: opens apps and folders, finds files, opens websites after you approve.")}
+
+
 def list_agents() -> list[dict]:
-    return [{**a, "status": "planned"} for a in AGENTS]
+    out = []
+    for a in AGENTS:
+        status, note = LIVE.get(a["id"], ("planned", ""))
+        out.append({**a, "status": status, **({"live_note": note} if note else {})})
+    return out

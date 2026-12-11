@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 import { AudioLines, Bot, Cpu, MessageSquarePlus, Power, Search, Send, Square, Trash2, Volume2 } from "lucide-react";
 import { VoiceMode } from "../components/chat/VoiceMode";
 import { api, ApiError, streamChat } from "../services/api";
+import { AgentCards } from "../components/agent/AgentCards";
 import type { ChatMessage, Conversation } from "../services/api";
 import { bytes } from "../services/format";
 import { useApp } from "../state/AppContext";
@@ -106,6 +107,10 @@ export function ChatPage() {
         } else if (ev.type === "token") {
           full += ev.text;
           setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content: x.content + ev.text } : x)));
+        } else if (ev.type === "action") {
+          if (ev.kind === "agent") setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, actions: [...(x.actions ?? []), ev] } : x)));
+          else setMessages((m) => m.map((x) => (x.id === replyId
+            ? { ...x, content: `${x.content}\n\n✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}` } : x)));
         } else if (ev.type === "error") {
           failed = true;
           setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, content: x.content || `⚠ ${ev.message}` } : x)));
@@ -248,6 +253,7 @@ export function ChatPage() {
                     <div className="msg-bubble">
                       {m.content ? <div className="msg-text">{m.role === "assistant" ? <Markdown text={m.content} /> : m.content}</div>
                         : <div className="msg-typing"><i /><i /><i /></div>}
+                      {m.actions && <AgentCards actions={m.actions} />}
                       {m.role === "assistant" && m.content && !(busy && last) && (
                         <div className="msg-tools">
                           <button className="icon-btn" aria-label="Read aloud"

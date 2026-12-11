@@ -549,3 +549,20 @@
 .voice-level { width: 220px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-top: 18px; }
 .voice-level i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); transition: width 0.06s linear; }
 .voice-face .avatar-face { transform: scale(1.5); transform-origin: 50% 36%; }.voice-did { color: #4ade80; font-weight: 600; }
+
+/* ---------- PC Control Agent cards ---------- */
+.agent-cards { display: grid; gap: 8px; margin-top: 10px; }
+.agent-card { border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; background: rgba(255, 255, 255, 0.03); text-align: left; }
+.agent-card-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.agent-card-row > span:not(.agent-card-btns) { flex: 1; min-width: 160px; display: grid; gap: 2px; }
+.agent-card-row small, .agent-none { color: var(--text-3); font-size: 12px; }
+.agent-card--done svg:first-child { color: #4ade80; }
+.agent-card--pending { border-color: rgba(250, 204, 21, 0.5); }
+.agent-card--pending svg:first-child { color: #facc15; }
+.agent-card--failed svg:first-child, .agent-card--blocked svg:first-child { color: #f87171; }
+.agent-card-btns { display: flex; gap: 6px; }
+.agent-files { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.agent-files button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; border: 0; background: transparent; color: var(--text-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.agent-files button:hover { background: rgba(139, 92, 246, 0.15); }
+.agent-files small { margin-left: auto; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
+.voice-mode .agent-cards { width: min(560px, 100%); }

@@ -3,6 +3,7 @@
 Everything stays on this PC. No cloud provider is used.
 """
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -13,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.ai.actions import ACTION_HELP, TagFilter, live_context, run_actions, strip_tags
+from app.agents import pc_control
 from app.ai.ollama_client import ollama_status
 
 log = logging.getLogger(__name__)
@@ -164,7 +166,8 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
 
     messages = [{"role": "system",
                  "content": system_prompt(prefs["display_name"] or "the user", prefs["selected_character"])
-                   + (VOICE_STYLE if body.voice else "") + ACTION_HELP + live_context(db)}]
+                   + (VOICE_STYLE if body.voice else "") + ACTION_HELP
+                   + (pc_control.ACTION_HELP if pc_control.mode(db) != "off" else "") + live_context(db)}]
     messages += [{"role": r["role"], "content": r["content"]} for r in reversed(history)]
 
     async def stream() -> AsyncIterator[bytes]:
@@ -214,7 +217,9 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
         raw = "".join(parts)
         for action in run_actions(db, raw):
             yield event({"type": "action", **action})
-        reply = strip_tags(raw)
+        for action in await asyncio.to_thread(pc_control.run_tags, db, raw):  # file search may take seconds
+            yield event({"type": "action", **action})
+        reply = pc_control.strip_tags(strip_tags(raw))
         message_id = None
         if reply:
             with db.connect() as conn:

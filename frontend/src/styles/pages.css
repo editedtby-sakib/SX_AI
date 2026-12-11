@@ -314,3 +314,24 @@ code {
 .phone-code span { color: var(--text-2); font-size: 13px; }
 .phone-code strong { font-size: 40px; letter-spacing: 0.12em; color: #fff; font-variant-numeric: tabular-nums; }
 .phone-code small { color: var(--text-3); }
+
+/* ---------- PC Control Agent panel + Emergency Stop ---------- */
+.pc-agent { margin: 4px 0 22px; padding: 18px 20px; border-color: rgba(74, 222, 128, 0.35); }
+.pc-agent header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.pc-agent header > div { flex: 1; min-width: 240px; display: grid; gap: 4px; }
+.pc-agent header small { color: var(--text-2); line-height: 1.5; }
+.pc-agent h4 { margin: 18px 0 8px; font-size: 13px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
+.pc-agent-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 16px; }
+.pc-agent-modes button { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-strong); background: transparent; color: var(--text-1); font: inherit; cursor: pointer; }
+.pc-agent-modes button small { color: var(--text-3); line-height: 1.4; }
+.pc-agent-modes button.on { border-color: var(--violet-400); background: rgba(139, 92, 246, 0.16); }
+.pc-agent-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
+.pc-agent-log li { display: grid; grid-template-columns: 50px 1fr auto; gap: 10px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.03); font-size: 13px; }
+.pc-agent-log time { color: var(--text-3); }
+.pc-agent-log small { color: var(--text-3); }
+.pc-agent-log li.r-ok small { color: #4ade80; }
+.pc-agent-log li.r-denied small, .pc-agent-log li.r-failed small { color: #f87171; }
+.pc-agent-log li.r-pending small { color: #facc15; }
+.estop { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.12); color: #fca5a5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.estop:hover { background: rgba(239, 68, 68, 0.25); }
+.estop--on { border-color: rgba(74, 222, 128, 0.6); background: rgba(74, 222, 128, 0.14); color: #86efac; }

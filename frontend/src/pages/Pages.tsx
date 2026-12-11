@@ -11,6 +11,7 @@ import type { PageId } from "../data/navigation";
 import { AGENT_ICONS, AgentDetails } from "../components/dashboard/Hero";
 import { Bar, Empty, Modal, Ring } from "../components/ui";
 import { VoiceStudio } from "../components/voice/VoiceStudio";
+import { PcAgentPanel } from "../components/agent/AgentControl";
 
 export function PageHead({ id, children }: { id: PageId; children?: React.ReactNode }) {
   const p = PAGE_BY_ID[id];
@@ -346,11 +347,14 @@ export function AgentsPage() {
   const sorted = [...agents].sort((a, b) => a.phase - b.phase);
   return (
     <div>
-      <PageHead id="agents"><span className="chip chip--idle" style={{ height: 28 }}>0 active · {agents.length} planned</span></PageHead>
+      <PageHead id="agents"><span className="chip chip--idle" style={{ height: 28 }}>
+        {agents.filter((a) => a.status === "active").length} active · {agents.filter((a) => a.status !== "active").length} planned</span></PageHead>
       <p className="muted" style={{ marginTop: -8, maxWidth: 760, lineHeight: 1.6 }}>
-        A Master Agent (Phase 8) will split your requests into steps and hand them to these specialists. Each one will
-        have its own tools and permission limits. None is built yet, so none is shown as active.
+        The PC Control Agent works now. A Master Agent (Phase 8) will later split bigger requests into steps for the
+        other specialists. Each one has its own tools and permission limits, and only an agent that really works is
+        shown as active.
       </p>
+      <PcAgentPanel />
       <div className="grid-3">
         {sorted.map((a) => {
           const Icon = AGENT_ICONS[a.icon] ?? Cpu;
@@ -362,7 +366,9 @@ export function AgentsPage() {
                 <small>{a.tags}</small>
                 <p>{a.description}</p>
               </div>
-              <span className="chip chip--idle">Phase {a.phase}</span>
+              {a.status === "active"
+                ? <span className="chip chip--ok">Active</span>
+                : <span className="chip chip--idle">Phase {a.phase}</span>}
             </button>
           );
         })}

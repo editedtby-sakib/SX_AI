@@ -65,6 +65,19 @@ def status() -> dict:
 
 # ---------- speech-to-text ----------
 
+def _cuda_dll_dirs() -> None:
+    """Lets the speech model find NVIDIA's cuBLAS/cuDNN (pip packages in this venv) to run on the GPU."""
+    import site
+
+    for base in site.getsitepackages():
+        for sub in ("cublas", "cudnn"):
+            d = Path(base) / "nvidia" / sub / "bin"
+            if d.is_dir():
+                if hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(str(d))
+                os.environ["PATH"] = f"{d}{os.pathsep}{os.environ.get('PATH', '')}"
+
+
 def _load_stt():
     global _stt, _stt_name, _stt_device
     d = stt_model_dir()
@@ -72,6 +85,7 @@ def _load_stt():
         raise RuntimeError("No speech-to-text model installed (models/whisper).")
     if _stt is not None and _stt_name == d.name:
         return _stt
+    _cuda_dll_dirs()
     from faster_whisper import WhisperModel
 
     try:  # GPU when the CUDA libraries exist, otherwise CPU

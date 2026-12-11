@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Bell, Cloud, Cpu, Maximize2, Minimize2, Monitor, RotateCw, Search } from "lucide-react";
 import { useApp } from "../state/AppContext";
 import { isFullscreen, toggleFullscreen } from "../services/desktop";
+import { EmergencyStop } from "../components/agent/AgentControl";
 
 export function TopBar() {
   const { ai, backendOnline, setPaletteOpen, refreshAi, bumpData, toast } = useApp();
@@ -62,6 +63,7 @@ export function TopBar() {
       </div>
 
       <div className="topbar-actions">
+        <EmergencyStop />
         <NotificationBell />
         <button className="icon-btn" aria-label={fullscreen ? "Exit full screen" : "Full screen"}
           data-tip={fullscreen ? "Exit full screen (F11)" : "Full screen (F11)"} data-tip-pos="bottom"

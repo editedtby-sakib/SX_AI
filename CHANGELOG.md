@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0 — 2026-12-11
+
+### Added
+- **PC Control Agent — the first working AI agent.** Ask in chat or by voice, on the PC or the phone:
+  - "Premiere Pro খোলো" → opens any app Windows lists in the Start menu (classic and Microsoft Store apps).
+  - "Downloads ফোল্ডার খোলো" → opens Desktop, Downloads, Documents, Videos, Pictures, Music or a folder path.
+  - "thumbnail ফাইল খুঁজে দাও" → searches your folders; click a result to open it (asks first).
+  - "open YouTube" → opens an https website after you press **Approve**.
+  - Safety: only these actions exist; apps come only from Windows' own list and files only from a search, program files are never opened, nothing is deleted, installed or typed. Every action is audited.
+- **Approve / Deny cards** under replies (chat, voice mode, phone).
+- **Emergency Stop** in the top bar (and on the Agents page, and from the phone): blocks every PC action at once until Resume.
+- **Agents page**: the PC Control Agent shows as Active, with modes (Normal / Ask me every time / Off), waiting requests and its recent actions. The Dashboard's "PC Control" and "Tools" now show the real state.
+- **Fast speech recognition on the GPU**: NVIDIA cuBLAS/cuDNN in the project venv; understanding speech went from ~3 s to ~0.45 s on the RTX 3060.
+
 ## 0.9.2 — 2026-12-11
 
 ### Fixed

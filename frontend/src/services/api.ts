@@ -83,6 +83,28 @@ export interface ChatMessage {
   content: string;
   model?: string;
   created_at?: string;
+  /** What the PC Control Agent did for this reply (shown under it; not stored). */
+  actions?: AgentAction[];
+}
+
+/** One thing the PC Control Agent did, refused, or is waiting for you to approve. */
+export interface AgentAction {
+  kind: "agent";
+  tool: string;
+  arg?: string;
+  status: "done" | "pending" | "failed" | "blocked" | "denied";
+  label: string;
+  detail?: string;
+  id?: string;
+  results?: { id: string; name: string; folder: string }[];
+}
+
+export interface AgentStatus {
+  mode: "normal" | "ask" | "off";
+  stopped: boolean;
+  pending: { id: string; tool: string; label: string }[];
+  recent: { ts: string; actor: string; action: string; target: string | null; result: string; details: string | null }[];
+  tools: string[];
 }
 
 export type ChatEvent =
@@ -90,6 +112,7 @@ export type ChatEvent =
   | { type: "token"; text: string }
   /** Something SX AI did for you (for now: added a task). */
   | { type: "action"; kind: "task.add"; title: string; time: string | null; task_id: number }
+  | ({ type: "action" } & AgentAction)
   | { type: "done"; message_id: number | null; stats: { tokens?: number; tokens_per_second?: number | null; total_seconds?: number } }
   | { type: "error"; message: string };
 
@@ -286,6 +309,12 @@ export const api = {
   phoneRevoke: () => request<PhoneStatus>("/api/phone/revoke", { method: "POST" }),
   phoneCert: () => request<{ url: string; qr_svg: string; fingerprint: string | null }>("/api/phone/cert"),
   phoneHello: () => request<{ ok: boolean; name: string; character: CharacterId; full_control: boolean; https_port: number | null }>("/api/phone/hello"),
+  agentStatus: () => request<AgentStatus>("/api/agent/status"),
+  agentDecide: (id: string, approve: boolean) => request<AgentAction>(`/api/agent/pending/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ approve }) }),
+  agentOpenFile: (id: string) => request<AgentAction>("/api/agent/open-file", { method: "POST", body: JSON.stringify({ id }) }),
+  agentStop: () => request<AgentStatus>("/api/agent/stop", { method: "POST" }),
+  agentResume: () => request<AgentStatus>("/api/agent/resume", { method: "POST" }),
+  agentMode: (mode: AgentStatus["mode"]) => request<AgentStatus>("/api/agent/mode", { method: "PUT", body: JSON.stringify({ mode }) }),
   phoneFullControl: (enabled: boolean) => request<PhoneStatus>("/api/phone/full-control", { method: "POST", body: JSON.stringify({ enabled }) }),
   audit: (limit = 50) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),
 };

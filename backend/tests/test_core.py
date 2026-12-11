@@ -55,11 +55,12 @@ def test_ai_status_when_ollama_unreachable(client):
     assert body["chat_available"] is False
 
 
-def test_agents_all_planned_none_active(client):
+def test_agents_only_working_ones_active(client):
+    """Only the PC Control Agent works so far; every other agent stays "planned" until it really works."""
     body = client.get("/api/agents").json()
     assert len(body["agents"]) == 12
-    assert body["active"] == 0
-    assert all(a["status"] == "planned" for a in body["agents"])
+    assert body["active"] == 1
+    assert [a["id"] for a in body["agents"] if a["status"] == "active"] == ["pc-control"]
 
 
 def test_settings_defaults_update_and_validation(client):
@@ -297,3 +298,38 @@ def test_ai_task_not_duplicated(client):
     a = run_actions(db, "[[ADD_TASK: Upload video | 21:00]]")
     b = run_actions(db, "[[ADD_TASK: Upload video | 21:00]]")
     assert a[0]["task_id"] == b[0]["task_id"]
+
+def test_pc_control_agent_safety(client, monkeypatch):
+    """The agent only does listed things; risky ones wait for Approve; Emergency Stop blocks everything."""
+    from app.agents import pc_control as pc
+
+    launched = []
+    monkeypatch.setattr(pc, "_launch", lambda t: launched.append(str(t)))
+    db = client.app.state.db
+    # Invented commands, programs and plain http are refused and never launched.
+    for tag in ("[[DO: run_command | format c:]]", "[[DO: open_website | http://evil.example]]",
+                "[[DO: open_file | C:\\Windows\\System32\\cmd.exe]]", "[[DO: open_folder | C:\\Windows]]"):
+        card = pc.run_tags(db, tag)[0]
+        assert card["status"] in ("blocked", "failed"), tag
+    assert launched == []
+    # A known folder opens at once.
+    assert pc.run_tags(db, "[[DO: open_folder | Desktop]]")[0]["status"] == "done"
+    # A website waits for Approve; Deny means it never opens.
+    card = pc.run_tags(db, "[[DO: open_website | https://example.com]]")[0]
+    assert card["status"] == "pending" and len(launched) == 1
+    assert client.post(f"/api/agent/pending/{card['id']}", json={"approve": False}).json()["status"] == "denied"
+    card = pc.run_tags(db, "[[DO: open_website | https://example.com]]")[0]
+    assert client.post(f"/api/agent/pending/{card['id']}", json={"approve": True}).json()["status"] == "done"
+    assert launched[-1] == "https://example.com"
+    # Emergency Stop: waiting actions are dropped and nothing runs until Resume.
+    waiting = pc.run_tags(db, "[[DO: open_website | https://example.org]]")[0]
+    assert client.post("/api/agent/stop").json()["stopped"] is True
+    assert pc.run_tags(db, "[[DO: open_folder | Desktop]]")[0]["status"] == "blocked"
+    assert client.post(f"/api/agent/pending/{waiting['id']}", json={"approve": True}).json()["status"] == "failed"
+    client.post("/api/agent/resume")
+    # "ask" mode: even safe actions wait.
+    client.put("/api/agent/mode", json={"mode": "ask"})
+    assert pc.run_tags(db, "[[DO: open_folder | Desktop]]")[0]["status"] == "pending"
+    client.put("/api/agent/mode", json={"mode": "normal"})
+    assert pc.strip_tags("Opening.\n[[DO: open_app | Notepad]]") == "Opening."
+    assert any(e["action"] == "agent.emergency_stop" for e in client.get("/api/audit").json()["entries"])

@@ -19,8 +19,7 @@ ACTION_HELP = (
     "[[ADD_TASK: short title | HH:MM]] (leave the time empty if none was given, use 24-hour time) and tell the "
     "user in your reply that you added it. Write the title in the user's language. If the same task is already in "
     "Today's tasks below, do not add it again: say it is already on the list. Never say you added a task without the tag. "
-    "Use the LIVE PC INFO below for questions about the computer, time or tasks; never invent numbers. "
-    "You cannot open apps or files yet."
+    "Use the LIVE PC INFO below for questions about the computer, time or tasks; never invent numbers."
 )
 
 TAG = re.compile(r"\[\[\s*ADD_TASK\s*:\s*([^|\]\n]{1,200}?)\s*(?:\|\s*([0-2]?\d:[0-5]\d)?\s*)?\]\]")
@@ -80,6 +79,7 @@ class TagFilter:
                     out, self.buf = out + self.buf, ""
                 return out
             self.buf = self.buf[j + 2:]  # a whole tag: hidden from the visible reply
+
     def flush(self) -> str:
         out, self.buf = self.buf, ""
         return out

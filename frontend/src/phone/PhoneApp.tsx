@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Activity, AudioLines, LayoutGrid, CheckCircle2, Circle, ListChecks, MessageSquarePlus, MessagesSquare, Mic, Send, Square, Volume2, VolumeX } from "lucide-react";
 import { VoiceMode } from "../components/chat/VoiceMode";
+import { AgentCards } from "../components/agent/AgentCards";
 import App from "../App";
 import { api, ApiError, PHONE_TOKEN_KEY, speakBangla, streamChat } from "../services/api";
 import type { ChatMessage, SystemSnapshot, Task } from "../services/api";
@@ -274,8 +275,11 @@ function PhoneChat({ name, avatar, character }: { name: string; avatar: string; 
           full += ev.text;
           setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content + ev.text } : x)));
         } else if (ev.type === "action") {
-          const note = `\n\n✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`;
-          setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content + note } : x)));
+          if (ev.kind === "agent") setMessages((m) => m.map((x) => (x.id === rid ? { ...x, actions: [...(x.actions ?? []), ev] } : x)));
+          else {
+            const note = `\n\n✓ Task added: ${ev.title}${ev.time ? ` (${ev.time})` : ""}`;
+            setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content + note } : x)));
+          }
         } else if (ev.type === "error") {
           setMessages((m) => m.map((x) => (x.id === rid ? { ...x, content: x.content || `⚠ ${ev.message}` } : x)));
         }
@@ -335,6 +339,7 @@ function PhoneChat({ name, avatar, character }: { name: string; avatar: string; 
             {m.content
               ? (m.role === "assistant" ? <Markdown text={m.content} /> : m.content)
               : <span className="msg-typing"><i /><i /><i /></span>}
+            {m.actions && <AgentCards actions={m.actions} />}
             {m.role === "assistant" && m.content && !busy && (
               <button className="ph-say" onClick={() => { unlockAudio(); speakText(m.content); }} aria-label="Read aloud"><Volume2 size={15} /></button>
             )}

@@ -15,3 +15,5 @@ segno>=1.6
 faster-whisper>=1.2
 sherpa-onnx>=1.12
 cryptography>=44  # Apache-2.0/BSD: makes the phone's private HTTPS certificate (iPhone mic needs HTTPS)
+# Optional, for fast speech recognition on an NVIDIA GPU (free NVIDIA licence, ~1.8 GB):
+#   pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
